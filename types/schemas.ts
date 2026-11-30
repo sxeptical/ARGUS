@@ -117,6 +117,49 @@ export const LtaTrafficIncidentsResponseSchema = z.object({
   value: z.array(RawTrafficIncidentSchema),
 });
 
+// ---------- LTA Traffic Speed Bands & Estimated Travel Times ----------
+
+const numericValue = z.union([z.number(), z.string()]).transform(Number);
+const stringifiedValue = z.union([z.string(), z.number()]).transform(String);
+
+/**
+ * TrafficSpeedBands (v3 / v4): one row per directed road link. Numeric fields
+ * arrive as strings in v3 and numbers in v4, so accept either.
+ */
+const RawTrafficSpeedBandSchema = z.object({
+  LinkID: stringifiedValue,
+  RoadName: z.string(),
+  RoadCategory: stringifiedValue,
+  SpeedBand: numericValue,
+  MinimumSpeed: numericValue,
+  MaximumSpeed: numericValue,
+  StartLon: numericValue,
+  StartLat: numericValue,
+  EndLon: numericValue,
+  EndLat: numericValue,
+});
+export type RawTrafficSpeedBand = z.infer<typeof RawTrafficSpeedBandSchema>;
+
+export const LtaTrafficSpeedBandsResponseSchema = z.object({
+  value: z.array(RawTrafficSpeedBandSchema),
+});
+
+/** EstTravelTimes: one row per expressway segment. */
+const RawEstTravelTimeSchema = z.object({
+  Name: z.string(),
+  Direction: numericValue,
+  FarEndPoint: z.string().nullish(),
+  Gantry: z.string().nullish(),
+  StartPoint: z.string(),
+  EndPoint: z.string(),
+  EstTime: numericValue,
+});
+export type RawEstTravelTime = z.infer<typeof RawEstTravelTimeSchema>;
+
+export const LtaEstTravelTimesResponseSchema = z.object({
+  value: z.array(RawEstTravelTimeSchema),
+});
+
 // ---------- LTA Carpark Availability ----------
 
 /** One row per (carpark, lot type); `Location` is a "lat lng" string. */

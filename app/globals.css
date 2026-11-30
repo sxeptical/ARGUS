@@ -55,6 +55,7 @@
   --signal-mrt: var(--color-warning);
   --signal-park: oklch(0.76 0.14 155);
   --signal-incident: oklch(0.72 0.16 45);
+  --signal-traffic: oklch(0.78 0.14 140);
   --signal-carpark: oklch(0.72 0.13 265);
   --signal-ev: oklch(0.82 0.13 200);
   --signal-mall: oklch(0.72 0.17 345);
@@ -118,6 +119,7 @@
 
   --signal-park: oklch(0.52 0.12 155);
   --signal-incident: oklch(0.5 0.15 45);
+  --signal-traffic: oklch(0.52 0.13 140);
   --signal-carpark: oklch(0.5 0.13 265);
   --signal-ev: oklch(0.55 0.11 200);
   --signal-mall: oklch(0.5 0.16 345);
@@ -162,6 +164,7 @@
   --color-signal-mrt: var(--signal-mrt);
   --color-signal-park: var(--signal-park);
   --color-signal-incident: var(--signal-incident);
+  --color-signal-traffic: var(--signal-traffic);
   --color-signal-carpark: var(--signal-carpark);
   --color-signal-ev: var(--signal-ev);
   --color-signal-mall: var(--signal-mall);

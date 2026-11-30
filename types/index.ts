@@ -135,6 +135,31 @@ export interface TrafficIncident {
   message: string;
 }
 
+/** One expressway road link from LTA TrafficSpeedBands (band 1 = 0–9 km/h … 8 = 70+ km/h). */
+export interface TrafficSpeedBand {
+  id: string;
+  roadName: string;
+  roadCategory: string;
+  speedBand: number;
+  minSpeedKmh: number;
+  maxSpeedKmh: number;
+  startLat: number;
+  startLng: number;
+  endLat: number;
+  endLng: number;
+}
+
+/** One expressway segment from LTA EstTravelTimes. */
+export interface ExpresswayTravelTimeSegment {
+  expressway: string;
+  /** 1 = East→West or South→North; 2 = West→East or North→South. */
+  direction: 1 | 2;
+  farEndPoint: string;
+  startPoint: string;
+  endPoint: string;
+  estTimeMin: number;
+}
+
 /**
  * One LTA carpark with its live free lots per vehicle class, merged from the
  * per-lot-type DataMall rows. A class the carpark doesn't serve is `null`.

@@ -45,6 +45,7 @@ import {
   describeEvCharger,
   type PopupLine,
 } from "@/lib/mobility";
+import { describeSpeedBand, speedBandTone } from "@/lib/traffic";
 import {
   AMENITY_LAYERS,
   amenityDisplayPoint,
@@ -70,6 +71,7 @@ import type {
   RainOverlay,
   TrafficCamera,
   TrafficIncident,
+  TrafficSpeedBand,
   AmenityType,
   ParkFeatureKind,
   ParksGeoJson,
@@ -93,6 +95,7 @@ type MapProps = {
   cameras: TrafficCamera[];
   flights: FlightState[];
   incidents: TrafficIncident[];
+  trafficSpeeds?: TrafficSpeedBand[];
   carparks: CarparkAvailability[];
   evChargers: EvChargingLocation[];
   airQualityOverlay?: AirQualityOverlay | null;
@@ -793,6 +796,37 @@ function buildIncidentsGeoJson(incidents: Iterable<TrafficIncident>, visible: bo
     })),
   };
 }
+function buildTrafficSpeedsGeoJson(
+  bands: Iterable<TrafficSpeedBand>,
+  visible: boolean,
+  geoFilter: GeoFilter | null = null,
+) {
+  if (!visible) return { type: "FeatureCollection" as const, features: [] };
+  return {
+    type: "FeatureCollection" as const,
+    features: [...bands].flatMap((band) => {
+      const coords: [number, number][] = [
+        [band.startLng, band.startLat],
+        [band.endLng, band.endLat],
+      ];
+      const segments = geoFilter ? clipLineToRadius(geoFilter, coords) : [coords];
+      return segments.map((coordinates) => ({
+        type: "Feature" as const,
+        properties: {
+          id: band.id,
+          tone: speedBandTone(band.speedBand),
+          speedBand: band.speedBand,
+          roadName: band.roadName,
+        },
+        geometry: { type: "LineString" as const, coordinates },
+      }));
+    }),
+  };
+}
+function createTrafficSpeedMap() {
+  return new globalThis.Map<string, TrafficSpeedBand>();
+}
+const EMPTY_TRAFFIC_SPEEDS: TrafficSpeedBand[] = [];
 function createCarparkMap() {
   return new globalThis.Map<string, CarparkAvailability>();
 }
@@ -806,6 +840,7 @@ function useMapController({
   cameras,
   flights,
   incidents,
+  trafficSpeeds = EMPTY_TRAFFIC_SPEEDS,
   carparks,
   evChargers,
   airQualityOverlay = null,
@@ -841,6 +876,7 @@ function useMapController({
   const camerasRef = useLazyRef(createCameraMap);
   const flightsRef = useLazyRef(createFlightMap);
   const incidentsRef = useLazyRef(createIncidentMap);
+  const trafficSpeedsRef = useLazyRef(createTrafficSpeedMap);
   const carparksRef = useLazyRef(createCarparkMap);
   const evChargersRef = useLazyRef(createEvChargerMap);
   const onStopClickRef = useRef(onStopClick);
@@ -1021,6 +1057,8 @@ function useMapController({
     setLayerVisibility("pcn-lines-layer", sensorVisibility.parks);
     setLayerVisibility("trails-lines-layer", sensorVisibility.parks);
     setLayerVisibility("incidents-point-layer", sensorVisibility.incidents);
+    setLayerVisibility("traffic-speeds-casing-layer", sensorVisibility.trafficSpeeds);
+    setLayerVisibility("traffic-speeds-line-layer", sensorVisibility.trafficSpeeds);
     setLayerVisibility("carparks-point-layer", sensorVisibility.carparks);
     setLayerVisibility("ev-chargers-point-layer", sensorVisibility.evChargers);
     for (const amenity of AMENITY_LAYERS) {
@@ -1198,6 +1236,7 @@ function useMapController({
     const layerListenerCleanups: Array<() => void> = [];
     const POPUP_TAP_LAYERS = [
       "incidents-point-layer",
+      "traffic-speeds-line-layer",
       "carparks-point-layer",
       "ev-chargers-point-layer",
     ];
@@ -1293,6 +1332,14 @@ function useMapController({
       const incident = incidentsRef.current.get(id);
       if (!incident) return;
       showHoverPopup(event.lngLat, incident.type.toUpperCase(), incident.type === "Accident" ? "text-danger" : incident.type === "Vehicle Breakdown" || incident.type === "Heavy Traffic" ? "text-warning" : "text-muted", [incident.message]);
+    };
+    const handleTrafficSpeedEnter = (event: maplibregl.MapLayerMouseEvent) => {
+      const id = event.features?.[0]?.properties?.id;
+      if (typeof id !== "string") return;
+      const band = trafficSpeedsRef.current.get(id);
+      if (!band) return;
+      const tone = speedBandTone(band.speedBand);
+      showHoverPopup(event.lngLat, "EXPRESSWAY FLOW", `text-${tone}`, describeSpeedBand(band));
     };
     const handleCarparkEnter = (event: maplibregl.MapLayerMouseEvent) => {
       const id = event.features?.[0]?.properties?.id;
@@ -2161,6 +2208,66 @@ function useMapController({
         for (const layerId of ["parks-fill-layer", "pcn-lines-layer", "trails-lines-layer"]) {
           layerListenerCleanups.push(registerLayerMouseListener(map, "click", layerId, handleParkClick), registerLayerMouseListener(map, "mouseenter", layerId, handleInteractiveLayerEnter), registerLayerMouseListener(map, "mouseleave", layerId, handleInteractiveLayerLeave));
         }
+        // Seed from the refs: traffic speed bands can land before the style loads.
+        const trafficSpeedsVisible = sensorVisibilityRef.current.trafficSpeeds;
+        const trafficSpeedsVisibility = trafficSpeedsVisible ? "visible" : "none";
+        map.addSource("traffic-speeds-data", {
+          type: "geojson",
+          data: buildTrafficSpeedsGeoJson(
+            trafficSpeedsRef.current.values(),
+            trafficSpeedsVisible,
+            geoFilterRef.current,
+          ),
+        });
+        map.addLayer({
+          id: "traffic-speeds-casing-layer",
+          type: "line",
+          source: "traffic-speeds-data",
+          layout: {
+            visibility: trafficSpeedsVisibility,
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": MAP_COLORS.paper,
+            "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.6, 13, 5.5, 16, 8],
+            "line-opacity": 0.72,
+          },
+        });
+        map.addLayer({
+          id: "traffic-speeds-line-layer",
+          type: "line",
+          source: "traffic-speeds-data",
+          layout: {
+            visibility: trafficSpeedsVisibility,
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": [
+              "match",
+              ["get", "tone"],
+              "danger",
+              MAP_COLORS.danger,
+              "warning",
+              MAP_COLORS.warning,
+              "success",
+              MAP_COLORS.success,
+              MAP_COLORS.muted,
+            ],
+            "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.1, 13, 3.4, 16, 5.2],
+            "line-opacity": 0.92,
+          },
+        });
+        layerListenerCleanups.push(
+          registerLayerMouseListener(map, "click", "traffic-speeds-line-layer", (event) => {
+            if (!geoFilterPickingRef.current) handleTrafficSpeedEnter(event);
+          }),
+          registerLayerMouseListener(map, "mouseenter", "traffic-speeds-line-layer", handleTrafficSpeedEnter),
+          registerLayerMouseListener(map, "mouseleave", "traffic-speeds-line-layer", handleHoverPopupLeave),
+          registerLayerMouseListener(map, "mouseenter", "traffic-speeds-line-layer", handleInteractiveLayerEnter),
+          registerLayerMouseListener(map, "mouseleave", "traffic-speeds-line-layer", handleInteractiveLayerLeave),
+        );
         // Seed from the refs: incidents can land before the style loads, and
         // the data effect only re-runs when that data changes.
         map.addSource("incidents-data", { type: "geojson", data: buildIncidentsGeoJson(incidentsRef.current.values(), sensorVisibilityRef.current.incidents) });
@@ -2476,7 +2583,7 @@ function useMapController({
       map.remove();
       mapRef.current = null;
     };
-  }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, incidentsRef, MAP_COLORS, theme, busStopOpacity]);
+  }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, incidentsRef, trafficSpeedsRef, MAP_COLORS, theme, busStopOpacity]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2549,6 +2656,14 @@ function useMapController({
     const source = map.getSource("incidents-data") as maplibregl.GeoJSONSource | undefined;
     source?.setData(buildIncidentsGeoJson(incidents, sensorVisibility.incidents));
   }, [incidents, incidentsRef, sensorVisibility.incidents]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    trafficSpeedsRef.current = new globalThis.Map(trafficSpeeds.map((band) => [band.id, band]));
+    const source = map.getSource("traffic-speeds-data") as maplibregl.GeoJSONSource | undefined;
+    source?.setData(buildTrafficSpeedsGeoJson(trafficSpeeds, sensorVisibility.trafficSpeeds, geoFilter));
+  }, [trafficSpeeds, trafficSpeedsRef, sensorVisibility.trafficSpeeds, geoFilter]);
 
   useEffect(() => {
     const map = mapRef.current;

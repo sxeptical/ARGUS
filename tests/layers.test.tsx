@@ -26,6 +26,7 @@ const layerCounts: Record<SensorKey, number> = {
   mrt: 9,
   parks: 400,
   incidents: 5,
+  trafficSpeeds: 120,
   carparks: 0,
   evChargers: 0,
   malls: 26,
@@ -108,6 +109,7 @@ describe("buildLayerGroups", () => {
     expect(groups[1].rows.map((row) => row.key)).toEqual([
       "cameras",
       "incidents",
+      "trafficSpeeds",
       "carparks",
       "evChargers",
     ]);
@@ -163,6 +165,7 @@ describe("buildLayerGroups", () => {
     expect(groups[0].rows.map((row) => row.key)).toEqual([
       "cameras",
       "incidents",
+      "trafficSpeeds",
       "carparks",
       "evChargers",
     ]);

@@ -11,35 +11,42 @@ import {
   LtaBusArrivalsResponseSchema,
   LtaBusStopsResponseSchema,
   LtaCarparkAvailabilityResponseSchema,
+  LtaEstTravelTimesResponseSchema,
   LtaEvBatchFileSchema,
   LtaEvcBatchResponseSchema,
   LtaPlatformCrowdResponseSchema,
   LtaTrafficImagesResponseSchema,
   LtaTrafficIncidentsResponseSchema,
+  LtaTrafficSpeedBandsResponseSchema,
   LtaTrainServiceAlertsResponseSchema,
 } from "@/types/schemas";
 import type {
   LtaPlatformCrowdResponse,
   LtaTrainServiceAlert,
   RawCarparkAvailability,
+  RawEstTravelTime,
   RawEvLocation,
   LtaTrainServiceAlertsResponse,
   RawTrafficImage,
   RawTrafficIncident,
+  RawTrafficSpeedBand,
 } from "@/types/schemas";
 import type {
   BusArrival,
   BusStop,
   CarparkAvailability,
   EvChargingLocation,
+  ExpresswayTravelTimeSegment,
   TrafficCamera,
   TrafficIncident,
+  TrafficSpeedBand,
   TrainCrowds,
   TrainServiceAlert,
 } from "@/types";
 import { DEFAULT_TIMEOUT_MS, httpGetJson, withTimeout } from "./http";
 import { cameraLocationLabel } from "@/lib/cameras";
 import { LTA_LINE_CODE_TO_DISPLAY_NAME } from "@/lib/mrt-network";
+import { isExpresswaySpeedBand } from "@/lib/traffic";
 import {
   mergeStationCrowds,
   parseCrowdLevel,
@@ -612,5 +619,169 @@ export const getEvChargingLocations = (
       );
       return normalizeEvChargingLocations(file.evLocationsData);
     },
+    { signal },
+  );
+
+// LTA refreshes TrafficSpeedBands and EstTravelTimes every five minutes.
+// v4/TrafficSpeedBands spans ~288 pages (~144k links); 16-way concurrency
+// walks the full set in ~4s, well inside the 20s route deadline.
+const TRAFFIC_SPEEDS_CACHE_TTL_MS = 5 * 60 * 1000;
+const TRAFFIC_SPEEDS_STALE_FALLBACK_MS = 20 * 60 * 1000;
+const TRAFFIC_SPEEDS_TIMEOUT_MS = 18_000;
+const TRAVEL_TIMES_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Filter TrafficSpeedBands rows to valid expressway links. Keeps the map
+ * payload compact and focused on expressway congestion.
+ */
+export const normalizeTrafficSpeedBands = (
+  rows: ReadonlyArray<RawTrafficSpeedBand>,
+): TrafficSpeedBand[] =>
+  rows.flatMap((row) => {
+    const roadName = row.RoadName.trim();
+    const roadCategory = row.RoadCategory.trim();
+    if (!roadName || !isExpresswaySpeedBand(roadCategory, roadName)) return [];
+    if (
+      !Number.isFinite(row.StartLat) ||
+      !Number.isFinite(row.StartLon) ||
+      !Number.isFinite(row.EndLat) ||
+      !Number.isFinite(row.EndLon) ||
+      !Number.isFinite(row.SpeedBand) ||
+      !Number.isFinite(row.MinimumSpeed) ||
+      !Number.isFinite(row.MaximumSpeed)
+    ) {
+      return [];
+    }
+    if (row.StartLat === row.EndLat && row.StartLon === row.EndLon) return [];
+    return [
+      {
+        id: row.LinkID.trim(),
+        roadName,
+        roadCategory,
+        speedBand: Math.max(1, Math.min(8, Math.round(row.SpeedBand))),
+        minSpeedKmh: Math.max(0, Math.round(row.MinimumSpeed)),
+        maxSpeedKmh: Math.max(0, Math.round(row.MaximumSpeed)),
+        startLat: row.StartLat,
+        startLng: row.StartLon,
+        endLat: row.EndLat,
+        endLng: row.EndLon,
+      },
+    ];
+  });
+
+const collectTrafficSpeedBandsFrom = (
+  endpoint: "/v4/TrafficSpeedBands" | "/v3/TrafficSpeedBands",
+  signal?: AbortSignal,
+): Promise<RawTrafficSpeedBand[]> =>
+  collectLtaPages(
+    (skip, batchSignal) =>
+      ltaGet(
+        `${endpoint}?$skip=${skip}`,
+        LtaTrafficSpeedBandsResponseSchema,
+        undefined,
+        batchSignal,
+      ).catch((error) => {
+        // On skip > 0 a 404 marks end-of-pagination; on skip === 0 propagate 404
+        // so the caller can fall back from v4 to v3 if needed.
+        if (skip > 0) return nullOn404(error);
+        throw error;
+      }),
+    {
+      pageSize: 500,
+      maxPages: 400,
+      service: "lta",
+      concurrency: 16,
+      signal,
+    },
+  );
+
+export const getTrafficSpeedBands = (
+  signal?: AbortSignal,
+): Promise<TrafficSpeedBand[]> =>
+  cache.get(
+    "traffic-speed-bands",
+    TRAFFIC_SPEEDS_CACHE_TTL_MS,
+    async () => {
+      try {
+        const rows = await withTimeout(
+          "lta-traffic-speeds",
+          TRAFFIC_SPEEDS_TIMEOUT_MS,
+          async (pageSignal) => {
+            try {
+              return await collectTrafficSpeedBandsFrom("/v4/TrafficSpeedBands", pageSignal);
+            } catch (error) {
+              if (error instanceof ExternalApiError && error.status === 404) {
+                return await collectTrafficSpeedBandsFrom("/v3/TrafficSpeedBands", pageSignal);
+              }
+              throw error;
+            }
+          },
+        );
+        const normalized = normalizeTrafficSpeedBands(rows);
+        cache.set("traffic-speed-bands:last-good", normalized);
+        return normalized;
+      } catch (error) {
+        if (error instanceof ExternalApiError && error.status === 429) {
+          const lastGood = cache.peek<TrafficSpeedBand[]>(
+            "traffic-speed-bands:last-good",
+            TRAFFIC_SPEEDS_STALE_FALLBACK_MS,
+          );
+          if (lastGood) return lastGood;
+        }
+        throw error;
+      }
+    },
+    { signal },
+  );
+
+export const normalizeTravelTimes = (
+  rows: ReadonlyArray<RawEstTravelTime>,
+): ExpresswayTravelTimeSegment[] =>
+  rows.flatMap((row) => {
+    const expressway = row.Name.trim().toUpperCase();
+    const startPoint = row.StartPoint.trim();
+    const endPoint = row.EndPoint.trim();
+    const farEndPoint = (row.FarEndPoint ?? row.Gantry ?? endPoint).trim();
+    if (
+      !expressway ||
+      !startPoint ||
+      !endPoint ||
+      !Number.isFinite(row.EstTime) ||
+      row.EstTime < 0
+    ) {
+      return [];
+    }
+    const direction: 1 | 2 = row.Direction === 2 ? 2 : 1;
+    return [
+      {
+        expressway,
+        direction,
+        farEndPoint,
+        startPoint,
+        endPoint,
+        estTimeMin: Math.round(row.EstTime),
+      },
+    ];
+  });
+
+export const getTravelTimes = (
+  signal?: AbortSignal,
+): Promise<ExpresswayTravelTimeSegment[]> =>
+  cache.get(
+    "est-travel-times",
+    TRAVEL_TIMES_CACHE_TTL_MS,
+    async () =>
+      normalizeTravelTimes(
+        await collectLtaEndpoint(
+          "/EstTravelTimes",
+          LtaEstTravelTimesResponseSchema,
+          {
+            pageSize: 500,
+            maxPages: 5,
+            concurrency: 2,
+            signal,
+          },
+        ),
+      ),
     { signal },
   );

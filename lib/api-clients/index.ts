@@ -5,8 +5,10 @@ export {
   getEvChargingLocations,
   getTrafficCameras,
   getTrafficIncidents,
+  getTrafficSpeedBands,
   getTrainCrowds,
   getTrainServiceAlerts,
+  getTravelTimes,
 } from "./lta";
 export { getBusRoute } from "./bus-routes";
 export { getWeather, getWeatherAlerts } from "./weather";

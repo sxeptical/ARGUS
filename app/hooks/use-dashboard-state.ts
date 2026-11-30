@@ -109,6 +109,7 @@ export function useDashboardState() {
     {
       carparks: sensorVisibility.carparks,
       evChargers: sensorVisibility.evChargers,
+      trafficSpeeds: sensorVisibility.trafficSpeeds,
       trainCrowds: mrtSelection.hasSelection,
     },
     notificationPrefs.browser,
@@ -184,6 +185,14 @@ export function useDashboardState() {
   const incidents = useMemo(
     () => withinRadius(data.incidents, geoFilter, (i) => [i.lng, i.lat]),
     [data.incidents, geoFilter],
+  );
+  const trafficSpeeds = useMemo(
+    () =>
+      withinRadius(data.trafficSpeeds, geoFilter, (band) => [
+        (band.startLng + band.endLng) / 2,
+        (band.startLat + band.endLat) / 2,
+      ]),
+    [data.trafficSpeeds, geoFilter],
   );
   const parkCount = useMemo(
     () => featuresTouchingRadius(PARK_FEATURES, geoFilter).length,
@@ -335,6 +344,7 @@ export function useDashboardState() {
       mrt: MRT_DISPLAY_LINE_COUNT,
       parks: parkCount,
       incidents: incidents.length,
+      trafficSpeeds: trafficSpeeds.length,
       carparks: carparks.length,
       evChargers: evChargers.length,
       ...amenityCounts,
@@ -348,6 +358,7 @@ export function useDashboardState() {
       flights,
       incidents,
       parkCount,
+      trafficSpeeds,
     ],
   );
   const rowFilters = useMemo(
@@ -434,6 +445,8 @@ export function useDashboardState() {
     busStops,
     cameras,
     incidents,
+    trafficSpeeds,
+    travelTimes: data.travelTimes,
     carparks,
     evChargers,
     clearBusRoute: busRoute.clear,

@@ -110,6 +110,19 @@ const LAYER_DEFINITIONS = [
     legend: [{ kind: "dot", tone: "bg-signal-incident", label: "Incidents" }],
   },
   {
+    key: "trafficSpeeds",
+    group: "ground",
+    label: "Expressway Flow",
+    note: "live speed bands",
+    tone: "text-signal-traffic",
+    dot: "bg-signal-traffic",
+    legend: [
+      { kind: "swatch", shape: "line", tone: "bg-success", label: "Smooth" },
+      { kind: "swatch", shape: "line", tone: "bg-warning", label: "Slow" },
+      { kind: "swatch", shape: "line", tone: "bg-danger", label: "Congested" },
+    ],
+  },
+  {
     key: "carparks",
     group: "ground",
     label: "Carparks",

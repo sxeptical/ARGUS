@@ -10,11 +10,15 @@ import {
   getEvChargingLocations,
   getTrafficCameras,
   getTrafficIncidents,
+  getTrafficSpeedBands,
   getTrainCrowds,
+  getTravelTimes,
   normalizeCarparkAvailability,
   normalizeEvChargingLocations,
   normalizeTrafficIncidents,
+  normalizeTrafficSpeedBands,
   normalizeTrainServiceAlerts,
+  normalizeTravelTimes,
 } from "@/lib/api-clients/lta";
 import { rejection, withFetch, type FetchStub } from "../helpers/upstream";
 
@@ -483,5 +487,164 @@ describe("getTrainCrowds", () => {
     expect((error as ExternalApiError).status).toBe(429);
     // Stops after the first batch (3 lines) instead of burning all 11.
     expect(calls).toBe(3);
+  });
+});
+
+const speedBandRow = (overrides: Record<string, unknown> = {}) => ({
+  LinkID: "103000001",
+  RoadName: "PIE",
+  RoadCategory: "A",
+  SpeedBand: 7,
+  MinimumSpeed: 60,
+  MaximumSpeed: 69,
+  StartLon: 103.8412,
+  StartLat: 1.3345,
+  EndLon: 103.8498,
+  EndLat: 1.3351,
+  ...overrides,
+});
+
+describe("normalizeTrafficSpeedBands", () => {
+  test("keeps expressway rows from both v3 (category 1) and v4 (category A) and drops arterials and invalid coords", () => {
+    const bands = normalizeTrafficSpeedBands([
+      speedBandRow(),
+      speedBandRow({ LinkID: "103000002", RoadName: "AYE", RoadCategory: "1", SpeedBand: 2, MinimumSpeed: 10, MaximumSpeed: 19 }),
+      speedBandRow({ LinkID: "103000003", RoadName: "SERANGOON ROAD", RoadCategory: "C" }),
+      speedBandRow({ LinkID: "103000004", RoadName: "CTE", RoadCategory: "A", StartLat: 1.35, EndLat: 1.35, StartLon: 103.85, EndLon: 103.85 }),
+    ]);
+
+    expect(bands).toHaveLength(2);
+    expect(bands[0]).toMatchObject({
+      id: "103000001",
+      roadName: "PIE",
+      speedBand: 7,
+      minSpeedKmh: 60,
+      maxSpeedKmh: 69,
+    });
+    expect(bands[1]).toMatchObject({
+      id: "103000002",
+      roadName: "AYE",
+      speedBand: 2,
+    });
+  });
+});
+
+describe("getTrafficSpeedBands", () => {
+  test("paginates v4/TrafficSpeedBands and accepts stringified v3 numbers", async () => {
+    const urls: string[] = [];
+    const bands = await withFetch(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      urls.push(url);
+      const skip = Number(new URL(url).searchParams.get("$skip"));
+      const count = skip === 0 ? 500 : 1;
+      return Response.json({
+        value: Array.from({ length: count }, (_, i) =>
+          speedBandRow({
+            LinkID: `${skip + i}`,
+            RoadCategory: i % 2 === 0 ? "A" : "B",
+            StartLat: "1.3345",
+            StartLon: "103.8412",
+            EndLat: "1.3351",
+            EndLon: "103.8498",
+          }),
+        ),
+      });
+    }, getTrafficSpeedBands);
+
+    expect(urls.some((u) => u.includes("/v4/TrafficSpeedBands"))).toBe(true);
+    // 250 expressways on page 0 + 1 expressway on page 1.
+    expect(bands).toHaveLength(251);
+  });
+
+  test("falls back to v3/TrafficSpeedBands when v4 returns 404", async () => {
+    const urls: string[] = [];
+    const bands = await withFetch(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      urls.push(url);
+      if (url.includes("/v4/TrafficSpeedBands")) {
+        return new Response("not found", { status: 404 });
+      }
+      return Response.json({ value: [speedBandRow({ RoadCategory: "1" })] });
+    }, getTrafficSpeedBands);
+
+    expect(urls.some((u) => u.includes("/v4/TrafficSpeedBands"))).toBe(true);
+    expect(urls.some((u) => u.includes("/v3/TrafficSpeedBands"))).toBe(true);
+    expect(bands).toHaveLength(1);
+  });
+});
+
+describe("normalizeTravelTimes & getTravelTimes", () => {
+  test("normalizes expressway segments and drops negative times", () => {
+    const rows = normalizeTravelTimes([
+      {
+        Name: "aye",
+        Direction: 1,
+        FarEndPoint: "TUAS CHECKPOINT",
+        StartPoint: "AYE/MCE INTERCHANGE",
+        EndPoint: "TELOK BLANGAH RD",
+        EstTime: 2,
+      },
+      {
+        Name: "BKE",
+        Direction: 2,
+        Gantry: "WOODLANDS CHECKPOINT",
+        StartPoint: "BKE/PIE INTERCHANGE",
+        EndPoint: "WOODLANDS CHECKPOINT",
+        EstTime: 9,
+      },
+      {
+        Name: "CTE",
+        Direction: 1,
+        FarEndPoint: "SLE",
+        StartPoint: "AYE",
+        EndPoint: "PIE",
+        EstTime: -1,
+      },
+    ]);
+
+    expect(rows).toEqual([
+      {
+        expressway: "AYE",
+        direction: 1,
+        farEndPoint: "TUAS CHECKPOINT",
+        startPoint: "AYE/MCE INTERCHANGE",
+        endPoint: "TELOK BLANGAH RD",
+        estTimeMin: 2,
+      },
+      {
+        expressway: "BKE",
+        direction: 2,
+        farEndPoint: "WOODLANDS CHECKPOINT",
+        startPoint: "BKE/PIE INTERCHANGE",
+        endPoint: "WOODLANDS CHECKPOINT",
+        estTimeMin: 9,
+      },
+    ]);
+  });
+
+  test("fetches /EstTravelTimes and normalizes the response", async () => {
+    const result = await withFetch(
+      async () =>
+        Response.json({
+          value: [
+            {
+              Name: "BKE",
+              Direction: 1,
+              FarEndPoint: "WOODLANDS CHECKPOINT",
+              StartPoint: "BKE/PIE INTERCHANGE",
+              EndPoint: "WOODLANDS CHECKPOINT",
+              EstTime: 11,
+            },
+          ],
+        }),
+      getTravelTimes,
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      expressway: "BKE",
+      farEndPoint: "WOODLANDS CHECKPOINT",
+      estTimeMin: 11,
+    });
   });
 });

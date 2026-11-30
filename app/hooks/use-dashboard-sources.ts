@@ -7,10 +7,12 @@ import type {
   BusStop,
   CarparkAvailability,
   EvChargingLocation,
+  ExpresswayTravelTimeSegment,
   FlightState,
   NewsItem,
   TrafficCamera,
   TrafficIncident,
+  TrafficSpeedBand,
   TrainCrowds,
   TrainServiceAlert,
   WeatherAlerts,
@@ -50,6 +52,18 @@ const INCIDENTS: SourceDefinition = {
   label: "Road Incidents",
   url: "/api/incidents",
   refreshMs: 60 * 1000,
+};
+const TRAFFIC_SPEEDS: SourceDefinition = {
+  key: "traffic speeds",
+  label: "Expressway Speeds",
+  url: "/api/traffic-speeds",
+  refreshMs: 5 * 60 * 1000,
+};
+const TRAVEL_TIMES: SourceDefinition = {
+  key: "travel times",
+  label: "Expressway Travel Times",
+  url: "/api/travel-times",
+  refreshMs: 5 * 60 * 1000,
 };
 const CARPARKS: SourceDefinition = {
   key: "carparks",
@@ -166,6 +180,7 @@ function toSourceState(
 export type OnDemandLayers = {
   readonly carparks: boolean;
   readonly evChargers: boolean;
+  readonly trafficSpeeds: boolean;
   readonly trainCrowds: boolean;
 };
 
@@ -180,6 +195,7 @@ export function useDashboardSources(
   const busStops = useSource<BusStop[]>(BUS_STOPS);
   const cameras = useSource<TrafficCamera[]>(CAMERAS);
   const incidents = useSource<TrafficIncident[]>(INCIDENTS, pollSignalsWhenHidden);
+  const travelTimes = useSource<ExpresswayTravelTimeSegment[]>(TRAVEL_TIMES);
   const weather = useSource<WeatherData>(WEATHER, pollSignalsWhenHidden);
   const weatherAlerts = useSource<WeatherAlerts>(WEATHER_ALERTS, pollSignalsWhenHidden);
   const news = useSource<NewsItem[]>(NEWS);
@@ -187,6 +203,9 @@ export function useDashboardSources(
   const trainAlerts = useSource<TrainServiceAlert[]>(TRAIN_ALERTS, pollSignalsWhenHidden);
   const trainCrowds = useSource<TrainCrowds>(
     onDemand.trainCrowds ? TRAIN_CROWDS : null,
+  );
+  const trafficSpeeds = useSource<TrafficSpeedBand[]>(
+    onDemand.trafficSpeeds ? TRAFFIC_SPEEDS : null,
   );
   const carparks = useSource<CarparkAvailability[]>(
     onDemand.carparks ? CARPARKS : null,
@@ -199,6 +218,7 @@ export function useDashboardSources(
     busStops: toSourceState(BUS_STOPS, busStops),
     cameras: toSourceState(CAMERAS, cameras),
     incidents: toSourceState(INCIDENTS, incidents),
+    travelTimes: toSourceState(TRAVEL_TIMES, travelTimes),
     weather: toSourceState(WEATHER, weather),
     weatherAlerts: toSourceState(WEATHER_ALERTS, weatherAlerts),
     news: toSourceState(NEWS, news),
@@ -208,6 +228,7 @@ export function useDashboardSources(
     ...Object.values(feeds),
     ...(FLIGHTS_ENABLED ? [toSourceState(FLIGHTS, flights)] : []),
     ...(onDemand.trainCrowds ? [toSourceState(TRAIN_CROWDS, trainCrowds)] : []),
+    ...(onDemand.trafficSpeeds ? [toSourceState(TRAFFIC_SPEEDS, trafficSpeeds)] : []),
     ...(onDemand.carparks ? [toSourceState(CARPARKS, carparks)] : []),
     ...(onDemand.evChargers ? [toSourceState(EV_CHARGERS, evChargers)] : []),
   ];
@@ -219,6 +240,8 @@ export function useDashboardSources(
     busStops: busStops.data ?? EMPTY,
     cameras: cameras.data ?? EMPTY,
     incidents: incidents.data ?? EMPTY,
+    trafficSpeeds: trafficSpeeds.data ?? EMPTY,
+    travelTimes: travelTimes.data ?? EMPTY,
     weather: weather.data ?? DEFAULT_WEATHER,
     weatherAlerts: weatherAlerts.data ?? NO_WEATHER_ALERTS,
     news: news.data ?? EMPTY,

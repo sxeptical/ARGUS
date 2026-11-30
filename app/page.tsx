@@ -12,6 +12,7 @@ import MapSearch, { isTypingTarget } from "@/app/components/MapSearch";
 import MrtRoutePanel from "@/app/components/MrtRoutePanel";
 import NewsPanel from "@/app/components/NewsPanel";
 import NotificationToasts from "@/app/components/NotificationToasts";
+import TravelTimesPanel from "@/app/components/TravelTimesPanel";
 import UpdateAvailableToast from "@/app/components/UpdateAvailableToast";
 import { DashboardFooter } from "@/app/components/dashboard/DashboardFooter";
 import { DashboardHeader } from "@/app/components/dashboard/DashboardHeader";
@@ -77,6 +78,8 @@ export default function Home() {
     geoFilterRadiusM,
     amenityFilters,
     incidents,
+    trafficSpeeds,
+    travelTimes,
     handleSelectStop,
     mrtAvoidDisruptions,
     mrtDetourAvailable,
@@ -385,6 +388,7 @@ export default function Home() {
               cameras={cameras}
               flights={flights}
               incidents={incidents}
+              trafficSpeeds={trafficSpeeds}
               carparks={carparks}
               evChargers={evChargers}
               airQualityOverlay={airQualityOverlay}
@@ -692,7 +696,7 @@ export default function Home() {
                 : "max-xl:hidden"
           }`}
         >
-          <div className={mobileTab === "signals" ? "" : "max-xl:hidden"}>
+          <div className={`flex flex-col gap-2 sm:gap-3 ${mobileTab === "signals" ? "" : "max-xl:hidden"}`}>
             <IntelPanel title="Intelligence" badge={signalsPending ? "Updating" : signalsIncomplete ? "Partial" : `${signalDigest.length} signals`}>
               {signalDigest.length > 0 ? (
                 <div className="space-y-1">
@@ -710,6 +714,19 @@ export default function Home() {
                   <>NO ACTIVE SIGNALS<br />Rail, road, weather and storm feeds nominal.</>}
               </div>}
             </IntelPanel>
+
+            <TravelTimesPanel
+              feedStatus={feeds.travelTimes.status}
+              segments={travelTimes}
+              speedLayerVisible={sensorVisibility.trafficSpeeds}
+              onToggleSpeedLayer={() =>
+                setSensorVisibility((previous) => ({
+                  ...previous,
+                  trafficSpeeds: !previous.trafficSpeeds,
+                }))
+              }
+              onFocusLocation={setSearchTarget}
+            />
           </div>
 
           <div className={`flex flex-col gap-2 sm:gap-3 ${mobileTab === "tools" ? "" : "max-xl:hidden"}`}>
