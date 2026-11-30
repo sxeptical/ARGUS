@@ -17,6 +17,9 @@ type TravelTimesPanelProps = {
   segments: ReadonlyArray<ExpresswayTravelTimeSegment>;
   speedLayerVisible: boolean;
   onToggleSpeedLayer: () => void;
+  /** Active expressway filter ("ALL" or an acronym); also scopes the map's flow layer. */
+  selectedExpressway: string;
+  onSelectExpressway: (expressway: string) => void;
   onFocusLocation?: (target: { lat: number; lng: number; zoom: number }) => void;
 };
 
@@ -37,9 +40,10 @@ export default function TravelTimesPanel({
   segments,
   speedLayerVisible,
   onToggleSpeedLayer,
+  selectedExpressway,
+  onSelectExpressway,
   onFocusLocation,
 }: TravelTimesPanelProps) {
-  const [selectedExpressway, setSelectedExpressway] = useState<string>("ALL");
   const [expandedCorridorId, setExpandedCorridorId] = useState<string | null>(null);
 
   const corridors = useMemo(() => buildTravelTimeCorridors(segments), [segments]);
@@ -160,7 +164,7 @@ export default function TravelTimesPanel({
               <button
                 type="button"
                 aria-pressed={effectiveExpressway === "ALL"}
-                onClick={() => setSelectedExpressway("ALL")}
+                onClick={() => onSelectExpressway("ALL")}
                 className={`${CHIP_CLASS} ${
                   effectiveExpressway === "ALL"
                     ? "border-ink bg-ink text-paper"
@@ -176,7 +180,7 @@ export default function TravelTimesPanel({
                     key={name}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setSelectedExpressway(active ? "ALL" : name)}
+                    onClick={() => onSelectExpressway(active ? "ALL" : name)}
                     className={`${CHIP_CLASS} ${
                       active
                         ? "border-ink bg-ink text-paper"

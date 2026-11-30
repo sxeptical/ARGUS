@@ -38,6 +38,7 @@ import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESU
 import { LAYER_BY_KEY } from "@/lib/layers";
 import { MRT_STATION_NAMES } from "@/lib/mrt-routing";
 import { buildSignalDigest, unknownSignalIds } from "@/lib/signals";
+import { speedBandMatchesExpressway } from "@/lib/traffic";
 import {
   buildViewLinkUrl,
   DEFAULT_MAP_CAMERA,
@@ -129,9 +130,33 @@ export default function Home() {
     weatherHistory,
   } = useDashboardState();
 
+  const [selectedExpressway, setSelectedExpressway] = useState<string>("ALL");
+
   const signalDigest = useMemo(
     () => buildSignalDigest({ trainAlerts, incidents, weather, weatherAlerts }),
     [trainAlerts, incidents, weather, weatherAlerts],
+  );
+
+  // The travel times panel's expressway filter also scopes the map's flow
+  // layer. A selection that no longer exists in the live feed (a refresh
+  // dropped the corridor) falls back to showing every expressway, matching
+  // the chip row's own fallback.
+  const effectiveExpressway = useMemo(() => {
+    if (selectedExpressway === "ALL") return "ALL";
+    return travelTimes.some(
+      (segment) => segment.expressway === selectedExpressway,
+    )
+      ? selectedExpressway
+      : "ALL";
+  }, [selectedExpressway, travelTimes]);
+  const mapTrafficSpeeds = useMemo(
+    () =>
+      effectiveExpressway === "ALL"
+        ? trafficSpeeds
+        : trafficSpeeds.filter((band) =>
+            speedBandMatchesExpressway(band, effectiveExpressway),
+          ),
+    [trafficSpeeds, effectiveExpressway],
   );
   const allSignals = useMemo(
     () => buildSignalDigest({ trainAlerts, incidents: allIncidents, weather, weatherAlerts }),
@@ -388,7 +413,7 @@ export default function Home() {
               cameras={cameras}
               flights={flights}
               incidents={incidents}
-              trafficSpeeds={trafficSpeeds}
+              trafficSpeeds={mapTrafficSpeeds}
               carparks={carparks}
               evChargers={evChargers}
               airQualityOverlay={airQualityOverlay}
@@ -719,6 +744,8 @@ export default function Home() {
               feedStatus={feeds.travelTimes.status}
               segments={travelTimes}
               speedLayerVisible={sensorVisibility.trafficSpeeds}
+              selectedExpressway={effectiveExpressway}
+              onSelectExpressway={setSelectedExpressway}
               onToggleSpeedLayer={() =>
                 setSensorVisibility((previous) => ({
                   ...previous,

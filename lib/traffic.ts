@@ -45,6 +45,43 @@ export const isExpresswaySpeedBand = (
   return false;
 };
 
+/** Full LTA road names for the expressway acronyms used by EstTravelTimes. */
+const EXPRESSWAY_FULL_NAMES: Readonly<Record<string, string>> = {
+  PIE: "PAN ISLAND EXPRESSWAY",
+  AYE: "AYER RAJAH EXPRESSWAY",
+  CTE: "CENTRAL EXPRESSWAY",
+  ECP: "EAST COAST PARKWAY",
+  BKE: "BUKIT TIMAH EXPRESSWAY",
+  SLE: "SELETAR EXPRESSWAY",
+  TPE: "TAMPINES EXPRESSWAY",
+  KJE: "KRANJI EXPRESSWAY",
+  KPE: "KALLANG PAYA LEBAR EXPRESSWAY",
+  MCE: "MARINA COASTAL EXPRESSWAY",
+  NSC: "NORTH SOUTH CORRIDOR",
+};
+
+const normalizeRoadName = (name: string): string =>
+  name.trim().toUpperCase().replace(/-/g, " ");
+
+/**
+ * Does one speed-band link belong to the expressway selected in the travel
+ * times filter? Accepts the acronym and the full road name on either side,
+ * since v3 and v4 feeds name roads differently. "ALL" matches everything.
+ */
+export const speedBandMatchesExpressway = (
+  band: Pick<TrafficSpeedBand, "roadName">,
+  expressway: string,
+): boolean => {
+  const target = normalizeRoadName(expressway);
+  if (!target || target === "ALL") return true;
+  const name = normalizeRoadName(band.roadName);
+  return (
+    name === target ||
+    name === EXPRESSWAY_FULL_NAMES[target] ||
+    EXPRESSWAY_FULL_NAMES[name] === target
+  );
+};
+
 /**
  * Expressway congestion tone from LTA's 1–8 speed band:
  * - Band 1–2 (0–19 km/h): heavy congestion (danger)

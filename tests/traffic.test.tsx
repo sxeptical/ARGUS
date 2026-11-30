@@ -8,6 +8,7 @@ import {
   extractCheckpointTravelTimes,
   formatJunctionName,
   isExpresswaySpeedBand,
+  speedBandMatchesExpressway,
   speedBandTone,
 } from "@/lib/traffic";
 import type { ExpresswayTravelTimeSegment, TrafficSpeedBand } from "@/types";
@@ -62,6 +63,26 @@ describe("traffic speed band helpers", () => {
     expect(isExpresswaySpeedBand("C", "SERANGOON ROAD")).toBe(false);
     expect(isExpresswaySpeedBand("", "CTE")).toBe(true);
     expect(isExpresswaySpeedBand("", "ORCHARD ROAD")).toBe(false);
+  });
+
+  test("matches speed bands to the selected expressway across acronym and full road names", () => {
+    expect(speedBandMatchesExpressway({ roadName: "BKE" }, "ALL")).toBe(true);
+    expect(speedBandMatchesExpressway({ roadName: "BKE" }, "BKE")).toBe(true);
+    expect(speedBandMatchesExpressway({ roadName: "PIE" }, "BKE")).toBe(false);
+    // v4-style full names, with either hyphen or space variants.
+    expect(
+      speedBandMatchesExpressway({ roadName: "BUKIT TIMAH EXPRESSWAY" }, "BKE"),
+    ).toBe(true);
+    expect(
+      speedBandMatchesExpressway({ roadName: "KALLANG-PAYA LEBAR EXPRESSWAY" }, "KPE"),
+    ).toBe(true);
+    expect(
+      speedBandMatchesExpressway({ roadName: "NORTH-SOUTH CORRIDOR" }, "NSC"),
+    ).toBe(true);
+    expect(
+      speedBandMatchesExpressway({ roadName: "PAN ISLAND EXPRESSWAY" }, "BKE"),
+    ).toBe(false);
+    expect(speedBandMatchesExpressway({ roadName: "AYE" }, "all")).toBe(true);
   });
 
   test("maps LTA 1–8 speed bands to congestion tones and popup descriptions", () => {
@@ -134,6 +155,8 @@ describe("TravelTimesPanel", () => {
         segments={sampleSegments}
         speedLayerVisible={false}
         onToggleSpeedLayer={() => {}}
+        selectedExpressway="ALL"
+        onSelectExpressway={() => {}}
       />,
     );
 
@@ -145,5 +168,33 @@ describe("TravelTimesPanel", () => {
     expect(markup).toContain("Tuas");
     expect(markup).toContain("18 min");
     expect(markup).toContain("Changi Airport");
+  });
+
+  test("filters corridors to the selected expressway and falls back when it disappears from the feed", () => {
+    const bkeMarkup = renderToStaticMarkup(
+      <TravelTimesPanel
+        feedStatus="ok"
+        segments={sampleSegments}
+        speedLayerVisible={false}
+        onToggleSpeedLayer={() => {}}
+        selectedExpressway="BKE"
+        onSelectExpressway={() => {}}
+      />,
+    );
+    expect(bkeMarkup).toContain("Woodlands");
+    expect(bkeMarkup).not.toContain("Changi Airport");
+
+    // A selection the feed no longer reports behaves like "ALL".
+    const staleMarkup = renderToStaticMarkup(
+      <TravelTimesPanel
+        feedStatus="ok"
+        segments={sampleSegments}
+        speedLayerVisible={false}
+        onToggleSpeedLayer={() => {}}
+        selectedExpressway="CTE"
+        onSelectExpressway={() => {}}
+      />,
+    );
+    expect(staleMarkup).toContain("Changi Airport");
   });
 });
