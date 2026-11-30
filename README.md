@@ -15,7 +15,7 @@ ARGUS is a Singapore-focused intelligence dashboard built for fast situational a
 
 It is designed as a single-page operations surface: map first, signal panels around it, and enough controls to hide noise when you only care about one layer.
 
-<img width="1894" height="1052" alt="image" src="https://github.com/user-attachments/assets/e2a33c21-72bd-4709-819e-d9d1305726e7" />
+<img width="1912" height="1197" alt="ARGUS dashboard" src="docs/dashboard.png" />
 
 ---
 
