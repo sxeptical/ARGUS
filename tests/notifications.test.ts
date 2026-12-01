@@ -165,6 +165,20 @@ describe("mergeActiveSignals", () => {
     expect(merged[1]).toBe(current[1]);
     expect(merged).not.toBe(current);
   });
+
+  test("refreshes a retained row whose location changed", () => {
+    const initial: SignalRow = {
+      ...signal("storm:lightning", "storm"),
+      location: { lat: 1.35, lng: 103.84, zoom: 13 },
+    };
+    const moved: SignalRow = {
+      ...initial,
+      location: { lat: 1.375, lng: 103.839, zoom: 13 },
+    };
+    expect(mergeActiveSignals([initial], [], [{ ...initial }])[0]).toBe(initial);
+    const merged = mergeActiveSignals([initial], [], [moved]);
+    expect(merged[0]).toBe(moved);
+  });
 });
 
 describe("buildBrowserNotifications", () => {

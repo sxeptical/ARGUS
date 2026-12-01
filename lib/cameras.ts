@@ -218,3 +218,29 @@ export function formatCameraDistance(metres: number): string {
   if (metres < 1_000) return `${Math.max(50, Math.round(metres / 50) * 50)} m`;
   return `${(metres / 1_000).toFixed(1)} km`;
 }
+
+/**
+ * Find the road camera closest to `(lat, lng)` within `maxDistanceM`.
+ * Returns null if no camera has finite coordinates inside the radius.
+ */
+export function findNearestCamera(
+  cameras: ReadonlyArray<TrafficCamera>,
+  lat: number,
+  lng: number,
+  maxDistanceM = Number.POSITIVE_INFINITY,
+): TrafficCamera | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || cameras.length === 0) {
+    return null;
+  }
+  let best: { camera: TrafficCamera; distanceM: number } | null = null;
+  for (const camera of cameras) {
+    if (!Number.isFinite(camera.Latitude) || !Number.isFinite(camera.Longitude)) {
+      continue;
+    }
+    const dist = distanceM([lng, lat], [camera.Longitude, camera.Latitude]);
+    if (dist <= maxDistanceM && (!best || dist < best.distanceM)) {
+      best = { camera, distanceM: dist };
+    }
+  }
+  return best?.camera ?? null;
+}

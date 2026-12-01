@@ -440,6 +440,7 @@ export function useDashboardState() {
     busRouteOverlay: busRoute.overlay,
     busRouteState: busRoute.state,
     allBusStops: data.busStops,
+    allCameras: data.cameras,
     allIncidents: data.incidents,
     busStops,
     cameras,

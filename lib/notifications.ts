@@ -120,7 +120,10 @@ export function mergeActiveSignals(
     if (
       next.category !== signal.category ||
       next.tone !== signal.tone ||
-      next.text !== signal.text
+      next.text !== signal.text ||
+      next.location?.lat !== signal.location?.lat ||
+      next.location?.lng !== signal.location?.lng ||
+      next.location?.zoom !== signal.location?.zoom
     ) {
       kept.push(next);
       changed = true;

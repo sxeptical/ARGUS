@@ -31,13 +31,14 @@ import { useDashboardState } from "@/app/hooks/use-dashboard-state";
 import { useNotifications } from "@/app/hooks/use-notifications";
 import { useTheme } from "@/app/hooks/use-theme";
 import { AMENITY_LAYER_BY_TYPE, AMENITY_SEARCH_RESULTS } from "@/lib/amenity-layers";
+import { findNearestCamera } from "@/lib/cameras";
 import { buildParkSearchResults } from "@/lib/parks";
 import { PARKS_GEOJSON } from "@/lib/data/parks";
 import { formatRadius, withinRadius } from "@/lib/geo-filter";
 import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESULTS } from "@/lib/map-search";
 import { LAYER_BY_KEY } from "@/lib/layers";
 import { MRT_STATION_NAMES } from "@/lib/mrt-routing";
-import { buildSignalDigest, unknownSignalIds } from "@/lib/signals";
+import { buildSignalDigest, unknownSignalIds, type SignalRow } from "@/lib/signals";
 import { speedBandMatchesExpressway } from "@/lib/traffic";
 import {
   buildViewLinkUrl,
@@ -58,6 +59,7 @@ export default function Home() {
   const {
     activeSources,
     allBusStops,
+    allCameras,
     allIncidents,
     applySharedView,
     feeds,
@@ -190,6 +192,31 @@ export default function Home() {
   const handleCameraChange = useCallback((camera: MapCameraView) => {
     cameraRef.current = camera;
   }, []);
+
+  const handleFocusSignal = useCallback(
+    (signal: SignalRow) => {
+      if (!signal.location) return;
+      setSearchTarget({ ...signal.location });
+      if (signal.category === "road") {
+        setSensorVisibility((previous) =>
+          previous.incidents ? previous : { ...previous, incidents: true },
+        );
+      } else if (signal.category === "rail") {
+        setSensorVisibility((previous) =>
+          previous.mrt ? previous : { ...previous, mrt: true },
+        );
+      }
+      const nearestCamera = findNearestCamera(
+        allCameras,
+        signal.location.lat,
+        signal.location.lng,
+      );
+      if (nearestCamera) {
+        setSelectedCamera(nearestCamera);
+      }
+    },
+    [allCameras, setSelectedCamera, setSensorVisibility],
+  );
 
   // Hydrate URL view params on initial mount so shared links override stored
   // preferences without mutating persistent storage unless the user changes them.
@@ -332,6 +359,7 @@ export default function Home() {
         onDismiss={dismissToast}
         onDismissAll={markAlertsRead}
         onExpire={expireToast}
+        onSelectSignal={handleFocusSignal}
       />
       <DashboardHeader
         activeSourceCount={activeSources.length}
@@ -340,6 +368,7 @@ export default function Home() {
             alerts={alerts}
             unreadCount={unreadCount}
             onMarkRead={markAlertsRead}
+            onSelectSignal={handleFocusSignal}
             prefs={notificationPrefs}
             setPrefs={setNotificationPrefs}
           />
@@ -724,12 +753,31 @@ export default function Home() {
             <IntelPanel title="Intelligence" badge={signalsPending ? "Updating" : signalsIncomplete ? "Partial" : `${signalDigest.length} signals`}>
               {signalDigest.length > 0 ? (
                 <div className="space-y-1">
-                  {signalDigest.filter((signal, index) => signal.category !== "road" || signalDigest.slice(0, index).filter((item) => item.category === "road").length < 8).map((signal, index) => (
-                    <div key={`${signal.category}-${index}`} className="flex min-w-0 items-center gap-2 font-mono text-[11px] sm:text-[10px]">
-                      <span className={`shrink-0 text-[10px] uppercase tracking-[0.1em] sm:text-[9px] ${signalToneClass(signal.tone)}`}>{signal.category}</span>
-                      <span className="truncate text-muted" title={signal.text}>{signal.text}</span>
-                    </div>
-                  ))}
+                  {signalDigest.filter((signal, index) => signal.category !== "road" || signalDigest.slice(0, index).filter((item) => item.category === "road").length < 8).map((signal, index) =>
+                    signal.location ? (
+                      <button
+                        key={`${signal.id}-${index}`}
+                        type="button"
+                        onClick={() => handleFocusSignal(signal)}
+                        title={`Fly to on map: ${signal.text}`}
+                        className="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-sm px-1 py-0.5 text-left font-mono text-[11px] transition-colors duration-150 hover:bg-surface-hover sm:text-[10px]"
+                      >
+                        <span className={`shrink-0 text-[10px] uppercase tracking-[0.1em] sm:text-[9px] ${signalToneClass(signal.tone)}`}>{signal.category}</span>
+                        <span className="min-w-0 flex-1 truncate text-muted transition-colors duration-150 group-hover:text-ink">{signal.text}</span>
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 text-[9px] text-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                        >
+                          ↗
+                        </span>
+                      </button>
+                    ) : (
+                      <div key={`${signal.id}-${index}`} className="flex min-w-0 items-center gap-2 py-0.5 font-mono text-[11px] sm:text-[10px]">
+                        <span className={`shrink-0 text-[10px] uppercase tracking-[0.1em] sm:text-[9px] ${signalToneClass(signal.tone)}`}>{signal.category}</span>
+                        <span className="truncate text-muted" title={signal.text}>{signal.text}</span>
+                      </div>
+                    ),
+                  )}
                   {incidents.length > 8 ? <div className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted">+{incidents.length - 8} MORE ROAD INCIDENTS</div> : null}
                 </div>
               ) : <div className="text-xs leading-relaxed text-muted">

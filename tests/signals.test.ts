@@ -67,4 +67,77 @@ describe("buildSignalDigest", () => {
     expect(railId(["EWL"])).not.toBe(railId(["EWL", "NSL"]));
     expect(railId([])).toBe("rail:network:unknown");
   });
+
+  test("attaches map locations for road, rail, storm, and regional PSI signals", () => {
+    const digest = buildSignalDigest({
+      trainAlerts: [
+        {
+          status: "disrupted",
+          affectedLines: ["East West Line"],
+          affectedStations: ["EW13"],
+          message: "Delays at City Hall.",
+          startTime: null,
+          endTime: null,
+        },
+        {
+          status: "disrupted",
+          affectedLines: ["North South Line"],
+          affectedStations: ["NS1", "NS2"],
+          message: "Delays between Jurong East and Bukit Batok.",
+          startTime: "2026-12-01T08:00",
+          endTime: null,
+        },
+      ],
+      incidents: [
+        { id: "inc-1", type: "Accident", lat: 1.334, lng: 103.856, message: "PIE crash" },
+        { id: "inc-bad", type: "Other", lat: Number.NaN, lng: 103.85, message: "No coords" },
+      ],
+      weather: {
+        psi: 145,
+        psiStatus: "Unhealthy",
+        psiRegions: { north: 90, south: 110, east: 145, west: 88, central: 105 },
+      } as WeatherData,
+      weatherAlerts: {
+        lightning: {
+          strikes: 6,
+          groundStrikes: 2,
+          areas: ["Bishan", "Toa Payoh"],
+          lastStrikeAt: "2026-12-01T03:00:00Z",
+        },
+        rain: {
+          observedAt: "2026-12-01T03:00:00Z",
+          stationCount: 40,
+          rainingStations: 5,
+          maxMm: 8.5,
+          peakMm: 10.2,
+          rainingAreas: ["Tampines", "Bedok"],
+          heavyAreas: ["Tampines"],
+        },
+      },
+    });
+
+    const singleStation = digest.find((row) => row.id === "rail:East West Line:unknown");
+    expect(singleStation?.location?.zoom).toBe(15);
+    expect(singleStation?.location?.lat).toBeGreaterThan(1.28);
+    expect(singleStation?.location?.lng).toBeGreaterThan(103.84);
+
+    const multiStation = digest.find((row) => row.id === "rail:North South Line:2026-12-01T08:00");
+    expect(multiStation?.location?.zoom).toBe(13.5);
+    expect(multiStation?.location?.lat).toBeGreaterThan(1.32);
+
+    const lightning = digest.find((row) => row.id === "storm:lightning");
+    expect(lightning?.location).toEqual({ lat: 1.350772, lng: 103.839, zoom: 13 });
+
+    const heavyRain = digest.find((row) => row.id === "storm:heavy-rain");
+    expect(heavyRain?.location).toEqual({ lat: 1.345, lng: 103.944, zoom: 13 });
+
+    const road = digest.find((row) => row.id === "road:inc-1");
+    expect(road?.location).toEqual({ lat: 1.334, lng: 103.856, zoom: 15 });
+
+    const roadNoCoords = digest.find((row) => row.id === "road:inc-bad");
+    expect(roadNoCoords?.location).toBeUndefined();
+
+    const psi = digest.find((row) => row.id === "weather:psi-unhealthy");
+    expect(psi?.location).toEqual({ lat: 1.35735, lng: 103.94, zoom: 12 });
+  });
 });

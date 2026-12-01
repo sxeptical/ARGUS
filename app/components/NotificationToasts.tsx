@@ -12,10 +12,12 @@ function NotificationToast({
   toast,
   onDismiss,
   onExpire,
+  onSelectSignal,
 }: {
   toast: SignalRow;
   onDismiss: (id: string) => void;
   onExpire: (id: string) => void;
+  onSelectSignal?: (signal: SignalRow) => void;
 }) {
   // Rail and air quality toasts stay until dismissed or the signal clears.
   const autoDismiss = toast.category === "road";
@@ -28,14 +30,35 @@ function NotificationToast({
 
   return (
     <div className="pointer-events-auto flex items-start justify-between gap-3 border border-danger/40 bg-surface-raised p-3 text-ink">
-      <div className="min-w-0">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-danger">
-          {signalTitle(toast)}
+      {toast.location && onSelectSignal ? (
+        <button
+          type="button"
+          onClick={() => onSelectSignal(toast)}
+          className="group min-w-0 flex-1 text-left"
+        >
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-danger">
+            <span>{signalTitle(toast)}</span>
+            <span
+              aria-hidden="true"
+              className="font-mono text-[9px] font-normal text-muted transition-colors duration-150 group-hover:text-ink"
+            >
+              Map ↗
+            </span>
+          </div>
+          <div className="mt-1 break-words text-[11px] leading-relaxed text-muted transition-colors duration-150 group-hover:text-ink">
+            {toast.text}
+          </div>
+        </button>
+      ) : (
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-danger">
+            {signalTitle(toast)}
+          </div>
+          <div className="mt-1 break-words text-[11px] leading-relaxed text-muted">
+            {toast.text}
+          </div>
         </div>
-        <div className="mt-1 break-words text-[11px] leading-relaxed text-muted">
-          {toast.text}
-        </div>
-      </div>
+      )}
       <button
         type="button"
         className="action-button shrink-0"
@@ -53,11 +76,13 @@ export default function NotificationToasts({
   onDismiss,
   onDismissAll,
   onExpire,
+  onSelectSignal,
 }: {
   toasts: readonly SignalRow[];
   onDismiss: (id: string) => void;
   onDismissAll: () => void;
   onExpire: (id: string) => void;
+  onSelectSignal?: (signal: SignalRow) => void;
 }) {
   const [isMobile, setIsMobile] = useState(false);
 
@@ -88,6 +113,7 @@ export default function NotificationToasts({
           toast={toast}
           onDismiss={onDismiss}
           onExpire={onExpire}
+          onSelectSignal={onSelectSignal}
         />
       ))}
       {hiddenCount > 0 ? (

@@ -116,12 +116,14 @@ export function NotificationBell({
   alerts,
   unreadCount,
   onMarkRead,
+  onSelectSignal,
   prefs,
   setPrefs,
 }: {
   alerts: readonly SignalRow[];
   unreadCount: number;
   onMarkRead: () => void;
+  onSelectSignal?: (signal: SignalRow) => void;
   prefs: NotificationPrefs;
   setPrefs: Dispatch<SetStateAction<NotificationPrefs>>;
 }) {
@@ -191,16 +193,44 @@ export function NotificationBell({
           <IntelPanel title="Notifications" badge={`${alerts.length} active`}>
             {alerts.length > 0 ? (
               <div className="mb-2 border-b border-line">
-                {alerts.map((alert) => (
-                  <div key={alert.id} className="border-b border-line px-1 py-1.5 last:border-b-0">
-                    <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-danger">
-                      {signalTitle(alert)}
+                {alerts.map((alert) =>
+                  alert.location && onSelectSignal ? (
+                    <button
+                      key={alert.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectSignal(alert);
+                        setOpen(false);
+                        onMarkRead();
+                      }}
+                      className="group block w-full border-b border-line px-1 py-1.5 text-left transition-colors duration-150 last:border-b-0 hover:bg-surface-hover"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-danger">
+                          {signalTitle(alert)}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="font-mono text-[9px] uppercase tracking-[0.08em] text-muted transition-colors duration-150 group-hover:text-ink"
+                        >
+                          Map ↗
+                        </span>
+                      </div>
+                      <div className="mt-0.5 break-words text-[11px] leading-relaxed text-muted transition-colors duration-150 group-hover:text-ink">
+                        {alert.text}
+                      </div>
+                    </button>
+                  ) : (
+                    <div key={alert.id} className="border-b border-line px-1 py-1.5 last:border-b-0">
+                      <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-danger">
+                        {signalTitle(alert)}
+                      </div>
+                      <div className="mt-0.5 break-words text-[11px] leading-relaxed text-muted">
+                        {alert.text}
+                      </div>
                     </div>
-                    <div className="mt-0.5 break-words text-[11px] leading-relaxed text-muted">
-                      {alert.text}
-                    </div>
-                  </div>
-                ))}
+                  ),
+                )}
               </div>
             ) : (
               <div className="mb-2 border-b border-line px-1 pb-2 text-xs leading-relaxed text-muted">
