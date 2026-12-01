@@ -569,3 +569,120 @@ export const HexdbRouteResponseSchema = z.object({
   flight: z.string().nullish(),
   route: z.string().nullish(),
 });
+
+/**
+ * v2 `weather?api=wbgt`: supports both the `records[].item.readings[]`
+ * envelope (matching `weather?api=lightning`) and the flat `stations`/`readings`
+ * v2 station format.
+ */
+const DataGovWbgtReadingSchema = z.object({
+  station: z
+    .object({
+      id: z.string(),
+      name: z.string().nullish(),
+      townCenter: z.string().nullish(),
+    })
+    .optional(),
+  stationId: z.string().optional(),
+  location: z
+    .object({
+      latitude: coordinate,
+      longitude: coordinate.optional(),
+      longtitude: coordinate.optional(),
+    })
+    .optional(),
+  wbgt: coordinate.optional(),
+  value: coordinate.optional(),
+  heatStress: z.string().nullish(),
+  datetime: z.string().nullish(),
+});
+
+export const DataGovWbgtResponseSchema = z.object({
+  data: z.object({
+    records: z
+      .array(
+        z.object({
+          datetime: z.string().optional(),
+          updatedTimestamp: z.string().optional(),
+          item: z
+            .object({
+              readings: z.array(DataGovWbgtReadingSchema).nullish(),
+            })
+            .optional(),
+        }),
+      )
+      .optional(),
+    stations: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string().optional(),
+          location: z.object({ latitude: coordinate, longitude: coordinate }).optional(),
+          labelLocation: z.object({ latitude: coordinate, longitude: coordinate }).optional(),
+        }),
+      )
+      .optional(),
+    stationMetadata: z
+      .array(
+        z.object({
+          id: z.string(),
+          name: z.string().optional(),
+          latitude: coordinate,
+          longitude: coordinate,
+        }),
+      )
+      .optional(),
+    readings: z
+      .array(
+        z.object({
+          timestamp: z.string(),
+          data: z.array(z.object({ stationId: z.string(), value: coordinate })),
+        }),
+      )
+      .optional(),
+  }),
+});
+export type DataGovWbgtResponse = z.infer<typeof DataGovWbgtResponseSchema>;
+
+/** v2 `wind-speed` and `wind-direction`: station metadata + timestamped readings. */
+export const DataGovWindResponseSchema = z.object({
+  data: z.object({
+    stations: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string().optional(),
+        location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
+        labelLocation: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
+      }),
+    ),
+    readings: z.array(
+      z.object({
+        timestamp: z.string(),
+        data: z.array(z.object({ stationId: z.string(), value: z.number() })),
+      }),
+    ),
+  }),
+});
+export type DataGovWindResponse = z.infer<typeof DataGovWindResponseSchema>;
+
+/** v1 `transport/taxi-availability`: GeoJSON FeatureCollection with MultiPoint coordinates. */
+export const DataGovTaxiAvailabilityResponseSchema = z.object({
+  features: z.array(
+    z.object({
+      geometry: z.object({
+        type: z.string(),
+        coordinates: z.array(z.tuple([z.number(), z.number()])),
+      }),
+      properties: z
+        .object({
+          timestamp: z.string().optional(),
+          taxi_count: z.number().optional(),
+        })
+        .optional(),
+    }),
+  ),
+});
+export type DataGovTaxiAvailabilityResponse = z.infer<
+  typeof DataGovTaxiAvailabilityResponseSchema
+>;
+

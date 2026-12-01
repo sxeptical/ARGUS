@@ -706,3 +706,39 @@ export interface MapSearchResult {
   /** Coloured pills in place of the detail line, e.g. the MRT lines a station serves. */
   badges?: { label: string; color: string }[];
 }
+
+export type HeatStressLevel = "low" | "moderate" | "high";
+
+/** One NEA Wet-Bulb Globe Temperature (WBGT) monitoring station reading. */
+export interface HeatStressStation {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  /** Wet-Bulb Globe Temperature in °C. */
+  wbgt: number;
+  level: HeatStressLevel;
+  observedAt: string | null;
+}
+
+/** One NEA wind sensor station pairing speed and direction. */
+export interface WindStation {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  speedKnots: number;
+  speedKmh: number;
+  /** Meteorological wind direction (degrees clockwise from north, blowing FROM). */
+  directionDeg: number;
+  compass: string;
+  observedAt: string | null;
+}
+
+/** Live available taxi positions from data.gov.sg / LTA DataMall. */
+export interface TaxiAvailability {
+  timestamp: string | null;
+  count: number;
+  /** GeoJSON `[lng, lat]` pairs for each available taxi. */
+  coordinates: Array<[number, number]>;
+}

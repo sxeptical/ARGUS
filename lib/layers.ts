@@ -24,6 +24,7 @@
 export const LAYER_GROUPS = [
   { id: "transport", label: "Transport" },
   { id: "ground", label: "Roads & Parking" },
+  { id: "environment", label: "Environment" },
   { id: "amenities", label: "Amenities" },
 ] as const;
 
@@ -89,6 +90,15 @@ const LAYER_DEFINITIONS = [
     legend: [{ kind: "dot", tone: "bg-signal-bus", label: "Bus" }],
   },
   {
+    key: "taxis",
+    group: "transport",
+    label: "Available Taxis",
+    note: "live GPS fleet",
+    tone: "text-signal-taxi",
+    dot: "bg-signal-taxi",
+    legend: [{ kind: "dot", tone: "bg-signal-taxi", label: "Taxis" }],
+  },
+  {
     key: "cameras",
     defaultOn: true,
     group: "ground",
@@ -137,6 +147,28 @@ const LAYER_DEFINITIONS = [
     tone: "text-signal-ev",
     dot: "bg-signal-ev",
     legend: [{ kind: "dot", tone: "bg-signal-ev", label: "EV" }],
+  },
+  {
+    key: "heatStress",
+    group: "environment",
+    label: "Heat Stress (WBGT)",
+    note: "NEA thermal sensors",
+    tone: "text-signal-heat",
+    dot: "bg-signal-heat",
+    legend: [
+      { kind: "dot", tone: "bg-success", label: "WBGT Low" },
+      { kind: "dot", tone: "bg-warning", label: "Moderate" },
+      { kind: "dot", tone: "bg-danger", label: "High" },
+    ],
+  },
+  {
+    key: "wind",
+    group: "environment",
+    label: "Wind Vectors",
+    note: "speed + direction",
+    tone: "text-signal-wind",
+    dot: "bg-signal-wind",
+    legend: [{ kind: "dot", tone: "bg-signal-wind", label: "Wind" }],
   },
   {
     key: "parks",

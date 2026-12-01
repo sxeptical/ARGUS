@@ -76,6 +76,9 @@ export default function Home() {
     error,
     evChargers,
     flights,
+    heatStress,
+    wind,
+    taxiCoordinates,
     geoFilter,
     geoFilterPicking,
     geoFilterRadiusM,
@@ -444,6 +447,9 @@ export default function Home() {
               trafficSpeeds={mapTrafficSpeeds}
               carparks={carparks}
               evChargers={evChargers}
+              heatStress={heatStress}
+              wind={wind}
+              taxiCoordinates={taxiCoordinates}
               airQualityOverlay={airQualityOverlay}
               rainOverlay={rainOverlay}
               sensorVisibility={sensorVisibility}

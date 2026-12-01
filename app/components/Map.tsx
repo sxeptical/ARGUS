@@ -60,12 +60,14 @@ import { photosForPark } from "@/lib/park-photos";
 import { LAYER_BY_KEY, type SensorKey } from "@/lib/layers";
 import { DEFAULT_MAP_CAMERA, type MapCameraView } from "@/lib/view-link";
 import type { Theme } from "@/lib/theme";
+import { heatStressAdvisory } from "@/lib/environment";
 import type {
   AirRegionKey,
   BusStop,
   CarparkAvailability,
   EvChargingLocation,
   FlightState,
+  HeatStressStation,
   MRTGeoJson,
   AirQualityOverlay,
   RainOverlay,
@@ -75,6 +77,7 @@ import type {
   AmenityType,
   ParkFeatureKind,
   ParksGeoJson,
+  WindStation,
 } from "@/types";
 
 export type { BusRouteOverlay };
@@ -98,6 +101,9 @@ type MapProps = {
   trafficSpeeds?: TrafficSpeedBand[];
   carparks: CarparkAvailability[];
   evChargers: EvChargingLocation[];
+  heatStress?: HeatStressStation[];
+  wind?: WindStation[];
+  taxiCoordinates?: Array<[number, number]>;
   airQualityOverlay?: AirQualityOverlay | null;
   rainOverlay?: RainOverlay | null;
   /** Display names of MRT lines currently flagged as disrupted by LTA. */
@@ -144,6 +150,9 @@ const DARK_MAP_COLORS = {
   trail: "#d2f5de",
   carpark: "#8a9cf5",
   ev: "#4fd6e6",
+  taxi: "#f0c84b",
+  heat: "#f07a4b",
+  wind: "#6ad3e6",
   geoFilter: "#73b9d9",
 } as const;
 
@@ -163,6 +172,9 @@ const LIGHT_MAP_COLORS: MapColors = {
   trail: "#3f7d52",
   carpark: "#5c6bc0",
   ev: "#1c9aa8",
+  taxi: "#b58b16",
+  heat: "#c44d1d",
+  wind: "#237e91",
   geoFilter: "#4d80a8",
 };
 
@@ -766,6 +778,83 @@ function createCameraMap() {
 function createIncidentMap() {
   return new globalThis.Map<string, TrafficIncident>();
 }
+function createHeatStressMap() {
+  return new globalThis.Map<string, HeatStressStation>();
+}
+function createWindMap() {
+  return new globalThis.Map<string, WindStation>();
+}
+
+const EMPTY_HEAT_STRESS: HeatStressStation[] = [];
+const EMPTY_WIND: WindStation[] = [];
+const EMPTY_TAXI_COORDS: Array<[number, number]> = [];
+
+function buildWindArrowIcon(size = 96): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return new ImageData(size, size);
+  context.clearRect(0, 0, size, size);
+  context.translate(size / 2, size / 2);
+  context.fillStyle = DARK_MAP_COLORS.ink;
+  const r = size * 0.42;
+  context.beginPath();
+  context.moveTo(0, -r);
+  context.lineTo(r * 0.52, r * 0.12);
+  context.lineTo(r * 0.16, r * 0.02);
+  context.lineTo(r * 0.16, r * 0.92);
+  context.lineTo(-r * 0.16, r * 0.92);
+  context.lineTo(-r * 0.16, r * 0.02);
+  context.lineTo(-r * 0.52, r * 0.12);
+  context.closePath();
+  context.fill();
+  return context.getImageData(0, 0, size, size);
+}
+
+function buildHeatStressGeoJson(stations: Iterable<HeatStressStation>, visible: boolean) {
+  return {
+    type: "FeatureCollection" as const,
+    features: (visible ? [...stations] : []).map((station) => ({
+      type: "Feature" as const,
+      properties: {
+        id: station.id,
+        name: station.name,
+        level: station.level,
+        label: `${station.wbgt.toFixed(1)}°`,
+      },
+      geometry: { type: "Point" as const, coordinates: [station.lng, station.lat] },
+    })),
+  };
+}
+
+function buildWindGeoJson(stations: Iterable<WindStation>, visible: boolean) {
+  return {
+    type: "FeatureCollection" as const,
+    features: (visible ? [...stations] : []).map((station) => ({
+      type: "Feature" as const,
+      properties: {
+        id: station.id,
+        name: station.name,
+        // Wind direction is meteorological (blowing FROM); arrow points TOWARDS.
+        rotation: (station.directionDeg + 180) % 360,
+        label: `${Math.round(station.speedKmh)} km/h`,
+      },
+      geometry: { type: "Point" as const, coordinates: [station.lng, station.lat] },
+    })),
+  };
+}
+
+function buildTaxisGeoJson(coords: ReadonlyArray<[number, number]>, visible: boolean) {
+  return {
+    type: "FeatureCollection" as const,
+    features: (visible ? coords : []).map(([lng, lat]) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: { type: "Point" as const, coordinates: [lng, lat] },
+    })),
+  };
+}
 function buildCarparksGeoJson(carparks: Iterable<CarparkAvailability>, visible: boolean) {
   return {
     type: "FeatureCollection" as const,
@@ -843,6 +932,9 @@ function useMapController({
   trafficSpeeds = EMPTY_TRAFFIC_SPEEDS,
   carparks,
   evChargers,
+  heatStress = EMPTY_HEAT_STRESS,
+  wind = EMPTY_WIND,
+  taxiCoordinates = EMPTY_TAXI_COORDS,
   airQualityOverlay = null,
   rainOverlay = null,
   disruptedMrtLines = EMPTY_DISRUPTED_MRT_LINES,
@@ -879,6 +971,9 @@ function useMapController({
   const trafficSpeedsRef = useLazyRef(createTrafficSpeedMap);
   const carparksRef = useLazyRef(createCarparkMap);
   const evChargersRef = useLazyRef(createEvChargerMap);
+  const heatStressRef = useLazyRef(createHeatStressMap);
+  const windRef = useLazyRef(createWindMap);
+  const taxiCoordsRef = useRef<Array<[number, number]>>(taxiCoordinates);
   const onStopClickRef = useRef(onStopClick);
   const onCameraClickRef = useRef(onCameraClick);
   const onFlightClickRef = useRef(onFlightClick);
@@ -1061,6 +1156,13 @@ function useMapController({
     setLayerVisibility("traffic-speeds-line-layer", sensorVisibility.trafficSpeeds);
     setLayerVisibility("carparks-point-layer", sensorVisibility.carparks);
     setLayerVisibility("ev-chargers-point-layer", sensorVisibility.evChargers);
+    setLayerVisibility("heat-stress-point-layer", sensorVisibility.heatStress);
+    setLayerVisibility("heat-stress-label-layer", sensorVisibility.heatStress);
+    setLayerVisibility("wind-arrow-layer", sensorVisibility.wind);
+    setLayerVisibility("wind-label-layer", sensorVisibility.wind);
+    setLayerVisibility("taxis-clusters-layer", sensorVisibility.taxis);
+    setLayerVisibility("taxis-count-layer", sensorVisibility.taxis);
+    setLayerVisibility("taxis-point-layer", sensorVisibility.taxis);
     for (const amenity of AMENITY_LAYERS) {
       const { layer } = amenity;
       setLayerVisibility(`${layer}-point-layer`, sensorVisibility[layer]);
@@ -1331,6 +1433,47 @@ function useMapController({
       const incident = incidentsRef.current.get(id);
       if (!incident) return;
       showHoverPopup(event.lngLat, incident.type.toUpperCase(), incident.type === "Accident" ? "text-danger" : incident.type === "Vehicle Breakdown" || incident.type === "Heavy Traffic" ? "text-warning" : "text-muted", [incident.message]);
+    };
+    const handleHeatStressEnter = (event: maplibregl.MapLayerMouseEvent) => {
+      const id = event.features?.[0]?.properties?.id;
+      if (typeof id !== "string") return;
+      const station = heatStressRef.current.get(id);
+      if (!station) return;
+      const toneClass =
+        station.level === "high"
+          ? "text-danger"
+          : station.level === "moderate"
+            ? "text-warning"
+            : "text-success";
+      showHoverPopup(
+        event.lngLat,
+        `WBGT ${station.wbgt.toFixed(1)}°C · ${station.level.toUpperCase()}`,
+        toneClass,
+        [station.name, heatStressAdvisory(station.level)],
+      );
+    };
+    const handleWindEnter = (event: maplibregl.MapLayerMouseEvent) => {
+      const id = event.features?.[0]?.properties?.id;
+      if (typeof id !== "string") return;
+      const station = windRef.current.get(id);
+      if (!station) return;
+      showHoverPopup(event.lngLat, "WIND VECTOR", "text-signal-wind", [
+        station.name,
+        `${station.speedKmh.toFixed(1)} km/h (${station.speedKnots.toFixed(1)} kn) from ${station.compass} (${station.directionDeg}°)`,
+      ]);
+    };
+    const handleTaxiClusterClick = (event: maplibregl.MapLayerMouseEvent) => {
+      if (geoFilterPickingRef.current) return;
+      const feature = event.features?.[0];
+      const clusterId = feature?.properties?.cluster_id;
+      const geometry = feature?.geometry;
+      if (typeof clusterId !== "number" || geometry?.type !== "Point") return;
+      const source = map.getSource("taxis-data") as maplibregl.GeoJSONSource | undefined;
+      if (!source) return;
+      void source.getClusterExpansionZoom(clusterId).then((zoom) => {
+        const [lng, lat] = geometry.coordinates;
+        map.easeTo({ center: [lng, lat], zoom: Math.min(zoom + 0.5, 16) });
+      });
     };
     const handleTrafficSpeedEnter = (event: maplibregl.MapLayerMouseEvent) => {
       const id = event.features?.[0]?.properties?.id;
@@ -2309,6 +2452,180 @@ function useMapController({
             registerLayerMouseListener(map, "mouseleave", layerId, handleInteractiveLayerLeave),
           );
         }
+
+        // NEA Heat Stress (WBGT) sensors: colour-coded thermal rings + °C labels.
+        const heatVisible = sensorVisibilityRef.current.heatStress;
+        map.addSource("heat-stress-data", {
+          type: "geojson",
+          data: buildHeatStressGeoJson(heatStressRef.current.values(), heatVisible),
+        });
+        const heatColorExpr: maplibregl.ExpressionSpecification = [
+          "match",
+          ["get", "level"],
+          "high",
+          MAP_COLORS.danger,
+          "moderate",
+          MAP_COLORS.warning,
+          MAP_COLORS.success,
+        ];
+        map.addLayer({
+          id: "heat-stress-point-layer",
+          type: "circle",
+          source: "heat-stress-data",
+          layout: { visibility: heatVisible ? "visible" : "none" },
+          paint: {
+            "circle-color": heatColorExpr,
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 6, 14, 9],
+            "circle-opacity": 0.85,
+            "circle-stroke-color": MAP_COLORS.paper,
+            "circle-stroke-width": 1.5,
+          },
+        });
+        map.addLayer({
+          id: "heat-stress-label-layer",
+          type: "symbol",
+          source: "heat-stress-data",
+          layout: {
+            visibility: heatVisible ? "visible" : "none",
+            "text-font": MAP_FONT,
+            "text-field": ["get", "label"],
+            "text-size": 10,
+            "text-offset": [0, 1.35],
+            "text-anchor": "top",
+          },
+          paint: {
+            "text-color": heatColorExpr,
+            "text-halo-color": MAP_COLORS.paper,
+            "text-halo-width": 1.2,
+          },
+        });
+        layerListenerCleanups.push(
+          registerLayerMouseListener(map, "click", "heat-stress-point-layer", (event) => {
+            if (!geoFilterPickingRef.current) handleHeatStressEnter(event);
+          }),
+          registerLayerMouseListener(map, "mouseenter", "heat-stress-point-layer", handleHeatStressEnter),
+          registerLayerMouseListener(map, "mouseleave", "heat-stress-point-layer", handleHoverPopupLeave),
+          registerLayerMouseListener(map, "mouseenter", "heat-stress-point-layer", handleInteractiveLayerEnter),
+          registerLayerMouseListener(map, "mouseleave", "heat-stress-point-layer", handleInteractiveLayerLeave),
+        );
+
+        // NEA Wind Vectors: rotated directional arrow + speed label.
+        const windVisible = sensorVisibilityRef.current.wind;
+        if (!map.hasImage("wind-arrow-icon")) {
+          map.addImage("wind-arrow-icon", buildWindArrowIcon(96), {
+            sdf: true,
+            pixelRatio: 2,
+          });
+        }
+        map.addSource("wind-data", {
+          type: "geojson",
+          data: buildWindGeoJson(windRef.current.values(), windVisible),
+        });
+        map.addLayer({
+          id: "wind-arrow-layer",
+          type: "symbol",
+          source: "wind-data",
+          layout: {
+            visibility: windVisible ? "visible" : "none",
+            "icon-image": "wind-arrow-icon",
+            "icon-size": ["interpolate", ["linear"], ["zoom"], 10, 0.42, 14, 0.58],
+            "icon-rotate": ["get", "rotation"],
+            "icon-rotation-alignment": "map",
+            "icon-allow-overlap": true,
+          },
+          paint: {
+            "icon-color": MAP_COLORS.wind,
+            "icon-halo-color": MAP_COLORS.paper,
+            "icon-halo-width": 1,
+          },
+        });
+        map.addLayer({
+          id: "wind-label-layer",
+          type: "symbol",
+          source: "wind-data",
+          layout: {
+            visibility: windVisible ? "visible" : "none",
+            "text-font": MAP_FONT,
+            "text-field": ["get", "label"],
+            "text-size": 9.5,
+            "text-offset": [0, 1.4],
+            "text-anchor": "top",
+          },
+          paint: {
+            "text-color": MAP_COLORS.wind,
+            "text-halo-color": MAP_COLORS.paper,
+            "text-halo-width": 1.2,
+          },
+        });
+        layerListenerCleanups.push(
+          registerLayerMouseListener(map, "click", "wind-arrow-layer", (event) => {
+            if (!geoFilterPickingRef.current) handleWindEnter(event);
+          }),
+          registerLayerMouseListener(map, "mouseenter", "wind-arrow-layer", handleWindEnter),
+          registerLayerMouseListener(map, "mouseleave", "wind-arrow-layer", handleHoverPopupLeave),
+          registerLayerMouseListener(map, "mouseenter", "wind-arrow-layer", handleInteractiveLayerEnter),
+          registerLayerMouseListener(map, "mouseleave", "wind-arrow-layer", handleInteractiveLayerLeave),
+        );
+
+        // Live Available Taxis: clustered GeoJSON so thousands of points stay smooth.
+        const taxisVisible = sensorVisibilityRef.current.taxis;
+        map.addSource("taxis-data", {
+          type: "geojson",
+          data: buildTaxisGeoJson(taxiCoordsRef.current, taxisVisible),
+          cluster: true,
+          clusterMaxZoom: 13,
+          clusterRadius: 42,
+        });
+        map.addLayer({
+          id: "taxis-clusters-layer",
+          type: "circle",
+          source: "taxis-data",
+          filter: ["has", "point_count"],
+          layout: { visibility: taxisVisible ? "visible" : "none" },
+          paint: {
+            "circle-color": MAP_COLORS.taxi,
+            "circle-opacity": 0.25,
+            "circle-stroke-color": MAP_COLORS.taxi,
+            "circle-stroke-width": 1.25,
+            "circle-radius": ["step", ["get", "point_count"], 12, 50, 16, 200, 21],
+          },
+        });
+        map.addLayer({
+          id: "taxis-count-layer",
+          type: "symbol",
+          source: "taxis-data",
+          filter: ["has", "point_count"],
+          layout: {
+            visibility: taxisVisible ? "visible" : "none",
+            "text-font": MAP_FONT,
+            "text-field": ["get", "point_count_abbreviated"],
+            "text-size": 10,
+          },
+          paint: {
+            "text-color": MAP_COLORS.taxi,
+            "text-halo-color": MAP_COLORS.paper,
+            "text-halo-width": 1,
+          },
+        });
+        map.addLayer({
+          id: "taxis-point-layer",
+          type: "circle",
+          source: "taxis-data",
+          filter: ["!", ["has", "point_count"]],
+          layout: { visibility: taxisVisible ? "visible" : "none" },
+          paint: {
+            "circle-color": MAP_COLORS.taxi,
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 2.5, 16, 4.5],
+            "circle-opacity": 0.9,
+            "circle-stroke-color": MAP_COLORS.paper,
+            "circle-stroke-width": 0.8,
+          },
+        });
+        layerListenerCleanups.push(
+          registerLayerMouseListener(map, "click", "taxis-clusters-layer", handleTaxiClusterClick),
+          registerLayerMouseListener(map, "mouseenter", "taxis-clusters-layer", handleInteractiveLayerEnter),
+          registerLayerMouseListener(map, "mouseleave", "taxis-clusters-layer", handleInteractiveLayerLeave),
+        );
         // Amenities are added in registry order, so later entries draw on top.
         for (const amenity of AMENITY_LAYERS) {
           const sourceId = `${amenity.layer}-data`;
@@ -2581,7 +2898,7 @@ function useMapController({
       map.remove();
       mapRef.current = null;
     };
-  }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, incidentsRef, trafficSpeedsRef, MAP_COLORS, theme, busStopOpacity]);
+  }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, heatStressRef, incidentsRef, trafficSpeedsRef, windRef, MAP_COLORS, theme, busStopOpacity]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -2677,6 +2994,30 @@ function useMapController({
     const source = map.getSource("ev-chargers-data") as maplibregl.GeoJSONSource | undefined;
     source?.setData(buildEvChargersGeoJson(evChargers, sensorVisibility.evChargers));
   }, [evChargers, evChargersRef, sensorVisibility.evChargers]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    heatStressRef.current = new globalThis.Map(heatStress.map((station) => [station.id, station]));
+    const source = map.getSource("heat-stress-data") as maplibregl.GeoJSONSource | undefined;
+    source?.setData(buildHeatStressGeoJson(heatStress, sensorVisibility.heatStress));
+  }, [heatStress, heatStressRef, sensorVisibility.heatStress]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    windRef.current = new globalThis.Map(wind.map((station) => [station.id, station]));
+    const source = map.getSource("wind-data") as maplibregl.GeoJSONSource | undefined;
+    source?.setData(buildWindGeoJson(wind, sensorVisibility.wind));
+  }, [wind, windRef, sensorVisibility.wind]);
+
+  useEffect(() => {
+    taxiCoordsRef.current = taxiCoordinates;
+    const map = mapRef.current;
+    if (!map) return;
+    const source = map.getSource("taxis-data") as maplibregl.GeoJSONSource | undefined;
+    source?.setData(buildTaxisGeoJson(taxiCoordinates, sensorVisibility.taxis));
+  }, [taxiCoordinates, sensorVisibility.taxis]);
 
   useEffect(() => {
     airQualityOverlayRef.current = airQualityOverlay;

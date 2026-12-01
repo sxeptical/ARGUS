@@ -111,6 +111,9 @@ export function useDashboardState() {
       evChargers: sensorVisibility.evChargers,
       trafficSpeeds: sensorVisibility.trafficSpeeds,
       trainCrowds: mrtSelection.hasSelection,
+      heatStress: sensorVisibility.heatStress,
+      wind: sensorVisibility.wind,
+      taxis: sensorVisibility.taxis,
     },
     notificationPrefs.browser,
   );
@@ -205,6 +208,18 @@ export function useDashboardState() {
   const evChargers = useMemo(
     () => withinRadius(data.evChargers, geoFilter, (e) => [e.lng, e.lat]),
     [data.evChargers, geoFilter],
+  );
+  const heatStress = useMemo(
+    () => withinRadius(data.heatStress, geoFilter, (s) => [s.lng, s.lat]),
+    [data.heatStress, geoFilter],
+  );
+  const wind = useMemo(
+    () => withinRadius(data.wind, geoFilter, (s) => [s.lng, s.lat]),
+    [data.wind, geoFilter],
+  );
+  const taxiCoordinates = useMemo(
+    () => withinRadius(data.taxis.coordinates, geoFilter, (coord) => coord),
+    [data.taxis.coordinates, geoFilter],
   );
   const amenityCounts = useMemo(
     () =>
@@ -340,12 +355,15 @@ export function useDashboardState() {
       flights: flights.length,
       cameras: cameras.length,
       busStops: busStops.length,
+      taxis: taxiCoordinates.length,
       mrt: MRT_DISPLAY_LINE_COUNT,
       parks: parkCount,
       incidents: incidents.length,
       trafficSpeeds: trafficSpeeds.length,
       carparks: carparks.length,
       evChargers: evChargers.length,
+      heatStress: heatStress.length,
+      wind: wind.length,
       ...amenityCounts,
     }),
     [
@@ -355,9 +373,12 @@ export function useDashboardState() {
       carparks,
       evChargers,
       flights,
+      heatStress,
       incidents,
       parkCount,
+      taxiCoordinates,
       trafficSpeeds,
+      wind,
     ],
   );
   const rowFilters = useMemo(
@@ -449,6 +470,9 @@ export function useDashboardState() {
     travelTimes: data.travelTimes,
     carparks,
     evChargers,
+    heatStress,
+    wind,
+    taxiCoordinates,
     clearBusRoute: busRoute.clear,
     error: data.error,
     flights,

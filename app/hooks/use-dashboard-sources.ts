@@ -9,7 +9,9 @@ import type {
   EvChargingLocation,
   ExpresswayTravelTimeSegment,
   FlightState,
+  HeatStressStation,
   NewsItem,
+  TaxiAvailability,
   TrafficCamera,
   TrafficIncident,
   TrafficSpeedBand,
@@ -17,6 +19,7 @@ import type {
   TrainServiceAlert,
   WeatherAlerts,
   WeatherData,
+  WindStation,
 } from "@/types";
 
 export type SourceStatus = "loading" | "ok" | "stale" | "error";
@@ -118,10 +121,29 @@ const TRAIN_CROWDS: SourceDefinition = {
   // LTA publishes 10-minute windows; match the server cache to avoid quota churn.
   refreshMs: 10 * 60 * 1000,
 };
+const HEAT_STRESS: SourceDefinition = {
+  key: "heat stress",
+  label: "NEA Heat Stress (WBGT)",
+  url: "/api/heat-stress",
+  refreshMs: 5 * 60 * 1000,
+};
+const WIND: SourceDefinition = {
+  key: "wind vectors",
+  label: "NEA Wind Vectors",
+  url: "/api/wind",
+  refreshMs: 2 * 60 * 1000,
+};
+const TAXIS: SourceDefinition = {
+  key: "taxis",
+  label: "Available Taxis",
+  url: "/api/taxis",
+  refreshMs: 60 * 1000,
+};
 
 // Stable fallbacks: a fresh [] every render would re-run consumers' effects
 // (the map source sync) even when no data arrived.
 const EMPTY: never[] = [];
+const EMPTY_TAXIS: TaxiAvailability = { timestamp: null, count: 0, coordinates: [] };
 const NO_WEATHER_ALERTS: WeatherAlerts = { lightning: null, rain: null };
 const EMPTY_TRAIN_CROWDS: TrainCrowds = { updatedAt: null, stations: [], missingLines: [] };
 
@@ -182,6 +204,9 @@ export type OnDemandLayers = {
   readonly evChargers: boolean;
   readonly trafficSpeeds: boolean;
   readonly trainCrowds: boolean;
+  readonly heatStress: boolean;
+  readonly wind: boolean;
+  readonly taxis: boolean;
 };
 
 export function useDashboardSources(
@@ -213,6 +238,15 @@ export function useDashboardSources(
   const evChargers = useSource<EvChargingLocation[]>(
     onDemand.evChargers ? EV_CHARGERS : null,
   );
+  const heatStress = useSource<HeatStressStation[]>(
+    onDemand.heatStress ? HEAT_STRESS : null,
+  );
+  const wind = useSource<WindStation[]>(
+    onDemand.wind ? WIND : null,
+  );
+  const taxis = useSource<TaxiAvailability>(
+    onDemand.taxis ? TAXIS : null,
+  );
 
   const feeds = {
     busStops: toSourceState(BUS_STOPS, busStops),
@@ -231,6 +265,9 @@ export function useDashboardSources(
     ...(onDemand.trafficSpeeds ? [toSourceState(TRAFFIC_SPEEDS, trafficSpeeds)] : []),
     ...(onDemand.carparks ? [toSourceState(CARPARKS, carparks)] : []),
     ...(onDemand.evChargers ? [toSourceState(EV_CHARGERS, evChargers)] : []),
+    ...(onDemand.heatStress ? [toSourceState(HEAT_STRESS, heatStress)] : []),
+    ...(onDemand.wind ? [toSourceState(WIND, wind)] : []),
+    ...(onDemand.taxis ? [toSourceState(TAXIS, taxis)] : []),
   ];
   const failedSources = activeSources.filter(
     (source) => source.status === "error" || source.status === "stale",
@@ -250,6 +287,9 @@ export function useDashboardSources(
     trainCrowds: trainCrowds.data ?? EMPTY_TRAIN_CROWDS,
     carparks: carparks.data ?? EMPTY,
     evChargers: evChargers.data ?? EMPTY,
+    heatStress: heatStress.data ?? EMPTY,
+    wind: wind.data ?? EMPTY,
+    taxis: taxis.data ?? EMPTY_TAXIS,
     signalsLoaded: {
       rail: trainAlerts.data !== undefined,
       road: incidents.data !== undefined,
