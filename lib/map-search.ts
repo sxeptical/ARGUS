@@ -100,7 +100,6 @@ export const SEARCH_TYPE_LABEL: Record<SearchResultType, string> = {
 
 const SEARCH_TYPE_ORDER = Object.keys(SEARCH_TYPE_LABEL) as SearchResultType[];
 
-/** The map marker colour token for a result type. */
 export const searchTypeColor = (type: SearchResultType) =>
   `var(--signal-${type === "bus-stop" ? "bus" : type})`;
 
@@ -110,7 +109,6 @@ export type SearchMatch = {
   nameMatch: { start: number; end: number } | null;
 };
 
-/** Results whose name or a keyword contains the query, in their given order. */
 export function matchSearchResults(
   results: MapSearchResult[],
   rawQuery: string,

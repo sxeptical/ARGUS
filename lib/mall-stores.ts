@@ -9,8 +9,6 @@
  */
 import type { Mall, MallStore } from "@/types";
 
-// ---------- Cleaning (authoring time) ----------
-
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value.trim().replace(/\s+/g, " ") : null;
 
@@ -104,8 +102,6 @@ export const cleanStoreRow = (row: RawStoreRow): MallStore | null => {
   };
 };
 
-// ---------- Matching store lists to map malls (authoring time) ----------
-
 export const normalizeMallName = (name: string) =>
   name.toLowerCase().replace(/\(.*?\)/g, " ").replace(/&/g, "and").replace(/\bsingapore\b/g, "").replace(/[^a-z0-9]/g, "");
 const withoutSuffix = (name: string) =>
@@ -151,8 +147,6 @@ export const matchStoreListMall = (
   return loose.length === 1 ? loose[0] : undefined;
 };
 
-// ---------- Validation (the client checks what it fetches) ----------
-
 const isNullableString = (value: unknown) => value === null || typeof value === "string";
 
 export const isMallStoreList = (value: unknown): value is MallStore[] =>
@@ -166,8 +160,6 @@ export const isMallStoreList = (value: unknown): value is MallStore[] =>
       (s.website === null || (typeof s.website === "string" && /^https?:\/\//.test(s.website)))
     );
   });
-
-// ---------- Presentation ----------
 
 const LEVEL_KEY_RE = /^([BL])(\d{1,2})(M?)$/;
 
@@ -200,7 +192,6 @@ export interface StoreFilter {
   halalOnly?: boolean;
 }
 
-/** Name or unit contains the query (ignoring case and a leading "#"). */
 export const filterStores = (stores: ReadonlyArray<MallStore>, { query = "", category = null, halalOnly = false }: StoreFilter) => {
   const needle = query.trim().toLowerCase().replace(/^#/, "");
   return stores.filter((store) =>
@@ -209,7 +200,6 @@ export const filterStores = (stores: ReadonlyArray<MallStore>, { query = "", cat
     (!needle || store.name.toLowerCase().includes(needle) || (store.unit?.toLowerCase().includes(needle) ?? false)));
 };
 
-/** Categories with counts, most common first. */
 export const countCategories = (stores: ReadonlyArray<MallStore>) => {
   const counts = new Map<string, number>();
   for (const store of stores) if (store.category) counts.set(store.category, (counts.get(store.category) ?? 0) + 1);

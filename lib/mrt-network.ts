@@ -322,15 +322,10 @@ const MRT_FUTURE_LINE_STATIONS: Record<string, string[]> = {
   "Johor Bahru-Singapore RTS": ["Bukit Chagar", "Woodlands North"],
 };
 
-/** Operational lines plus future extensions for map display. */
 export const MRT_DISPLAY_LINE_STATIONS: Record<string, string[]> = {
   ...MRT_OPERATIONAL_LINE_STATIONS,
   ...MRT_FUTURE_LINE_STATIONS,
 };
-
-export const MRT_OPERATIONAL_LINE_COUNT = Object.keys(
-  MRT_OPERATIONAL_LINE_STATIONS,
-).length;
 
 export const MRT_DISPLAY_LINE_COUNT = Object.keys(
   MRT_DISPLAY_LINE_STATIONS,

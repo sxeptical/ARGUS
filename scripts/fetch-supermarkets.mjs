@@ -13,9 +13,8 @@
  * dropped. One electronics store mistagged as a supermarket (Bizgram) is
  * dropped.
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";
@@ -25,11 +24,11 @@ const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 
 // brand:wikidata values seen on Singapore supermarkets (verified 2026-11-10).
 const BRAND_BY_WIKIDATA = new Map([
-  ["Q6955519", "NTUC FairPrice"], // NTUC FairPrice
+  ["Q6955519", "NTUC FairPrice"],
   ["Q3481878", "Sheng Siong"],
-  ["Q4217013", "Giant"], // Giant Hypermarket
+  ["Q4217013", "Giant"],
   ["Q5142390", "Cold Storage"],
-  ["Q60744255", "Prime"], // Prime Supermarket
+  ["Q60744255", "Prime"],
   ["Q62122839", "Prime"],
   ["Q1185381", "Don Don Donki"],
 ]);

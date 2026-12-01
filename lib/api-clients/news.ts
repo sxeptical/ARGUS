@@ -25,8 +25,6 @@ const rssFeeds: ReadonlyArray<{ readonly source: string; readonly url: string }>
   },
 ];
 
-// ---------- RSS parsing ----------
-
 const HTML_ENTITY_MAP: Record<string, string> = {
   amp: "&",
   lt: "<",
@@ -148,8 +146,6 @@ export const isSingaporeRelevant = (item: ParsedRssItem): boolean => {
   return item.categories.some((c) => c.toLowerCase().includes("singapore"));
 };
 
-// ---------- Bounded, abortable feed fetch ----------
-
 /**
  * Read a response body with a hard byte cap, cancelling the stream as soon
  * as the cap is exceeded. Returns `null` when the feed is too large.
@@ -209,14 +205,11 @@ const fetchRssText = async (url: string): Promise<string> => {
   return text;
 };
 
-// ---------- Public client ----------
-
 export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
   cache.get(
     "news",
     15 * 60 * 1000,
     async () => {
-      // Feeds fail independently; only all of them failing is an error.
       const results = await Promise.allSettled(
         rssFeeds.map(async (feed) =>
           parseRssItems(await fetchRssText(feed.url), feed.source),

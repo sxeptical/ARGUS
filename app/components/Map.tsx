@@ -1171,8 +1171,7 @@ function useMapController({
         attributionControl: { compact: true },
         // page.tsx remounts this component on a theme toggle (`key={theme}`)
         // so the other basemap can load; carrying the camera means the
-        // switch does not reset the user's pan and zoom. A full page load
-        // starts fresh (or at the shared URL camera), as before.
+        // switch does not reset the user's pan and zoom.
         ...(carriedCamera ??
           (startupCamera
             ? { center: [startupCamera.lng, startupCamera.lat], zoom: startupCamera.zoom }
@@ -1609,7 +1608,6 @@ function useMapController({
         },
       });
 
-      // Bus route overlay: polyline + remaining stops from selected → terminus.
       const initialBusRouteGeoJson = buildBusRouteGeoJson(
         busRouteOverlayRef.current,
       );
@@ -2622,7 +2620,6 @@ function useMapController({
     );
   }, [flights, flightsRef, sensorVisibility.flights]);
 
-  // Recolor disrupted operational lines by name; future lines stay unchanged.
   // The ref lets the load handler apply the current state after the layer is
   // created, including a disruption that arrived before the style loaded.
   useEffect(() => {

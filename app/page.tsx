@@ -300,7 +300,6 @@ export default function Home() {
     : undefined;
   const signalToneClass = (tone: "danger" | "warning" | "info" | "muted") =>
     tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : tone === "info" ? "text-info" : "text-muted";
-  // Radius filter lives in the right column below Source Health (see below).
   const radiusFilterPanel = (
     <GeoFilterPanel
       filter={geoFilter}

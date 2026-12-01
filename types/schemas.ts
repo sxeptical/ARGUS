@@ -6,8 +6,6 @@ import { z } from "zod";
 
 const numberOrString = z.union([z.number(), z.string()]);
 
-// ---------- LTA bus stops, arrivals, and routes ----------
-
 const BusStopSchema = z.object({
   BusStopCode: z.string(),
   RoadName: z.string(),
@@ -61,8 +59,6 @@ export const LtaBusRoutesResponseSchema = z.object({
   value: z.array(LtaBusRouteRowSchema),
 });
 
-// ---------- Bus route response built by /api/bus-routes ----------
-
 export type BusRouteStop = {
   busStopCode: string;
   description: string;
@@ -86,8 +82,6 @@ export type BusRouteResponse = {
   serviceNo: string;
   directions: BusRouteDirection[];
 };
-
-// ---------- LTA traffic cameras and incidents ----------
 
 const RawTrafficImageSchema = z.object({
   CameraID: z.string(),
@@ -116,8 +110,6 @@ export type RawTrafficIncident = z.infer<typeof RawTrafficIncidentSchema>;
 export const LtaTrafficIncidentsResponseSchema = z.object({
   value: z.array(RawTrafficIncidentSchema),
 });
-
-// ---------- LTA Traffic Speed Bands & Estimated Travel Times ----------
 
 const numericValue = z.union([z.number(), z.string()]).transform(Number);
 const stringifiedValue = z.union([z.string(), z.number()]).transform(String);
@@ -160,8 +152,6 @@ export const LtaEstTravelTimesResponseSchema = z.object({
   value: z.array(RawEstTravelTimeSchema),
 });
 
-// ---------- LTA Carpark Availability ----------
-
 /** One row per (carpark, lot type); `Location` is a "lat lng" string. */
 const RawCarparkAvailabilitySchema = z.object({
   CarParkID: z.string(),
@@ -179,8 +169,6 @@ export type RawCarparkAvailability = z.infer<
 export const LtaCarparkAvailabilityResponseSchema = z.object({
   value: z.array(RawCarparkAvailabilitySchema),
 });
-
-// ---------- LTA EV Charging Points (batch) ----------
 
 /** `/EVCBatch` returns a short-lived presigned link to the full snapshot. */
 export const LtaEvcBatchResponseSchema = z.object({
@@ -213,8 +201,6 @@ export type RawEvLocation = z.infer<typeof RawEvLocationSchema>;
 export const LtaEvBatchFileSchema = z.object({
   evLocationsData: z.array(RawEvLocationSchema),
 });
-
-// ---------- LTA Train Service Alerts ----------
 
 /**
  * One affected segment of a disrupted line. `Line` is an LTA code
@@ -259,8 +245,6 @@ export const LtaPlatformCrowdResponseSchema = z.object({
 export type LtaPlatformCrowdResponse = z.infer<
   typeof LtaPlatformCrowdResponseSchema
 >;
-
-// ---------- Data.gov.sg v1 ----------
 
 const timestamps = {
   timestamp: z.string().optional(),
@@ -314,8 +298,6 @@ export const DataGovStationReadingsResponseSchema = z.object({
     )
     .optional(),
 });
-
-// ---------- Data.gov.sg v2 ----------
 
 export const DataGovPm25ResponseSchema = z.object({
   data: z.object({
@@ -440,8 +422,6 @@ export const DataGovFourDayResponseSchema = z.object({
   }),
 });
 
-// ---------- Aviationstack ----------
-
 const AviationStackEndpointSchema = z.object({
   airport: z.string().nullish(),
   iata: z.string().nullish(),
@@ -493,8 +473,6 @@ export const AviationStackResponseSchema = z.object({
     .optional(),
 });
 
-// ---------- OpenSky ----------
-
 const nullableString = z.string().nullable();
 const nullableNumber = z.number().nullable();
 const nullableBoolean = z.boolean().nullable();
@@ -525,8 +503,6 @@ export const OpenSkyResponseSchema = z.object({
   states: z.array(OpenSkyStateSchema).nullable(),
 });
 
-// ---------- airplanes.live (ADSBexchange v2) ----------
-
 const AirplanesLiveAircraftSchema = z.object({
   hex: z.string().nullish(),
   flight: z.string().nullish(),
@@ -556,8 +532,6 @@ export const AirplanesLiveResponseSchema = z.object({
   now: z.number().nullish(),
   msg: z.string().nullish(),
 });
-
-// ---------- Flight route lookup (adsbdb.com + hexdb.io) ----------
 
 const AdsbdbAirportSchema = z.object({
   iata_code: z.string().nullish(),

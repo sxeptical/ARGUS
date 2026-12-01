@@ -25,9 +25,8 @@
  * official source (currently Punggol, which opened after the SportSG
  * dataset's last update).
  *
- * This is a separate script and output (`public/gyms.json`) from
- * `scripts/fetch-amenities.mjs`, following the parks pattern: rerunning it
- * never refetches hawker centres, malls, or their photos.
+ * Separate from `scripts/fetch-amenities.mjs` (`public/gyms.json`): rerunning
+ * it never refetches hawker centres, malls, or their photos.
  *
  * Brands are normalised at the end: every gym gets the operator brand it
  * belongs to (ActiveSG, Anytime Fitness, ..., or "Independent") so the UI
@@ -74,8 +73,8 @@ const coveredKey = (value) => {
 };
 
 // Known operators, matched on whole word tokens (case/spacing-insensitive)
-// so substring lookalikes don't leak in ("Jenufit" → UFIT, "Gofio" → GoFit).
-// "Gold's Gym" appears as "Gold's" or "Golds"; EnergyOne as one word or two.
+// so substring lookalikes don't leak in. "Gold's Gym" appears as "Gold's" or
+// "Golds"; EnergyOne as one word or two.
 const BRAND_RULES = [
   { label: "ActiveSG", names: [["activesg"]] },
   { label: "Anytime Fitness", names: [["anytime", "fitness"]] },
@@ -166,7 +165,6 @@ async function fetchAtp() {
       const branch = text(props.branch);
       const placeName = text(props.name);
       let name = branch ?? placeName ?? brand;
-      // Strip a redundant brand prefix ("Anytime Fitness - Woodlands").
       if (name.toLowerCase().startsWith(brand.toLowerCase())) {
         const stripped = name.slice(brand.length).replace(/^[\s\-:·—]+/, "").trim();
         if (stripped) name = stripped;
@@ -218,10 +216,9 @@ const defaultSportsgVenue = (venue) =>
 //  - "Heartbeat@Bedok ActiveSG Sport Centre" has no "Gym" and no spaces
 //    around "@"; "Jurong Lake Gardens ActiveSG Gym & Pool" is the gym only
 //    (pool is a separate facility), and "Woodlands SC" is abbreviated.
-//  - Tampines and Bedok are the user-reported pairs: the official
-//    "Tampines ActiveSG Gym" sits at "Level 7 Our Tampines Hub, 1 Tampines
-//    Walk", so "Our Tampines Hub"/"OTH" are extra aliases (the building in
-//    the address alone would also match those searches).
+//  - The official "Tampines ActiveSG Gym" sits at "Level 7 Our Tampines Hub,
+//    1 Tampines Walk", so "Our Tampines Hub"/"OTH" are extra aliases (the
+//    building in the address alone would also match those searches).
 const SPORTSG_OFFICIAL_GYM_NAMES = {
   "ActiveSG Gym@Ang Mo Kio Community Centre": "ActiveSG Gym @ Ang Mo Kio Community Centre",
   "ActiveSG Gym@Enabling Village": "ActiveSG Gym @ Enabling Village",
@@ -259,7 +256,6 @@ const SPORTSG_ADDRESS_PREFIXES = {
   "Tampines Sport Centre": "Level 7 Our Tampines Hub",
 };
 
-// Extra search aliases beyond the dataset venue string.
 const SPORTSG_EXTRA_ALIASES = {
   "Tampines Sport Centre": ["Our Tampines Hub", "OTH"],
 };
@@ -322,7 +318,6 @@ async function fetchSportsg() {
     const name = officialName ?? SPORTSG_ADDITIONAL_GYM_VENUES[venue] ?? venue;
     const addressPrefix = SPORTSG_ADDRESS_PREFIXES[venue];
     const addressStreet = addressPrefix && street ? `${addressPrefix}, ${street}` : street;
-    // The dataset venue string stays searchable under the official name.
     const aliases = officialName && officialName !== venue
       ? [venue, ...(SPORTSG_EXTRA_ALIASES[venue] ?? [])]
       : [];
@@ -427,7 +422,6 @@ for (const gym of [...osmGymsRaw].sort((a, b) => (a.id.startsWith("osm-node") ? 
   if (!duplicate) osmGyms.push(gym);
 }
 
-// Drop covered-brand OSM points matching an All The Places point.
 const osmAfterAtp = osmGyms.filter((gym) => {
   const key = coveredKey(`${gym.brand ?? ""} ${gym.name}`);
   if (!key) return true;

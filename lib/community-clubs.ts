@@ -1,7 +1,4 @@
-/**
- * Popup copy for the static community-club layer. Pure so
- * the map and tests share one definition.
- */
+/** Popup copy for the static community-club layer. */
 import { photoCredit } from "@/lib/amenities";
 import type { PopupLine } from "@/lib/mobility";
 import type { CommunityClub, CommunityClubKind } from "@/types";

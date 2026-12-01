@@ -18,7 +18,6 @@ export const isNullableNonNegativeInteger = (
 export const isNullableHttpUrl = (value: unknown): value is string | null =>
   value === null || (typeof value === "string" && /^https?:\/\//i.test(value));
 
-/** The fields every map place shares: a non-empty id and name, and a position. */
 export const isPlace = (
   value: unknown,
 ): value is { id: string; name: string; lat: number; lng: number } => {

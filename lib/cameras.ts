@@ -62,7 +62,6 @@ type CameraCatalogEntry = {
  * cameras plus major expressway IDs in case LTA restores expressway feeds.
  */
 const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
-  // Checkpoints (Woodlands / Tuas)
   "2701": { location: "Woodlands Causeway (Towards Johor)", group: "checkpoints" },
   "2702": { location: "Woodlands Checkpoint (Towards BKE)", group: "checkpoints" },
   "2704": { location: "BKE Woodlands Flyover (Towards Checkpoint)", group: "checkpoints" },
@@ -70,11 +69,9 @@ const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
   "4712": { location: "AYE After Tuas West Road", group: "checkpoints" },
   "4713": { location: "Tuas Checkpoint", group: "checkpoints" },
 
-  // Sentosa Gateway
   "4798": { location: "Sentosa Gateway (Towards Sentosa)", group: "sentosa" },
   "4799": { location: "Sentosa Gateway (Towards Telok Blangah)", group: "sentosa" },
 
-  // KPE / ECP
   "1001": { location: "ECP Benjamin Sheares Bridge", group: "ecp" },
   "1002": { location: "KPE Defu Flyover", group: "kpe" },
   "1003": { location: "KPE Kallang Bahru", group: "kpe" },
@@ -90,14 +87,12 @@ const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
   "3797": { location: "ECP Tanjong Rhu", group: "ecp" },
   "3798": { location: "ECP Benjamin Sheares Bridge (City)", group: "ecp" },
 
-  // MCE
   "1501": { location: "MCE Maxwell Rd", group: "mce" },
   "1502": { location: "MCE Marina Blvd", group: "mce" },
   "1503": { location: "MCE Marina Coastal Tunnel", group: "mce" },
   "1504": { location: "MCE Fort Rd", group: "mce" },
   "1505": { location: "MCE Marina East", group: "mce" },
 
-  // CTE
   "1701": { location: "CTE Moulmein Flyover", group: "cte" },
   "1702": { location: "CTE Braddell Flyover", group: "cte" },
   "1703": { location: "CTE St George Rd", group: "cte" },
@@ -108,14 +103,12 @@ const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
   "1709": { location: "CTE Bukit Timah Rd", group: "cte" },
   "1711": { location: "CTE Ang Mo Kio Ave 1", group: "cte" },
 
-  // BKE
   "2703": { location: "BKE Chantek Flyover", group: "bke" },
   "2705": { location: "BKE Dairy Farm Flyover", group: "bke" },
   "2706": { location: "BKE Mandai Rd", group: "bke" },
   "2707": { location: "BKE Woodlands South Flyover", group: "bke" },
   "2708": { location: "BKE KJE Exit", group: "bke" },
 
-  // AYE
   "4701": { location: "AYE Alexander Rd", group: "aye" },
   "4702": { location: "AYE Keppel Viaduct", group: "aye" },
   "4704": { location: "AYE Lower Delta Rd", group: "aye" },
@@ -128,7 +121,6 @@ const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
   "4714": { location: "AYE Near West Coast Walk", group: "aye" },
   "4716": { location: "AYE Benoi Rd", group: "aye" },
 
-  // PIE
   "5794": { location: "PIE Bedok North", group: "pie" },
   "5795": { location: "PIE Eunos Flyover", group: "pie" },
   "5797": { location: "PIE Paya Lebar Flyover", group: "pie" },
@@ -148,7 +140,6 @@ const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
   "6715": { location: "PIE Hong Kah Flyover", group: "pie" },
   "6716": { location: "PIE Tuas Flyover", group: "pie" },
 
-  // TPE
   "7791": { location: "TPE Upper Changi Flyover", group: "tpe" },
   "7793": { location: "TPE Tampines Ave 10", group: "tpe" },
   "7794": { location: "TPE KPE Exit", group: "tpe" },
@@ -157,13 +148,11 @@ const CAMERA_CATALOG: Record<string, CameraCatalogEntry> = {
   "7797": { location: "TPE Seletar West Link", group: "tpe" },
   "7798": { location: "TPE SLE Flyover", group: "tpe" },
 
-  // KJE
   "8701": { location: "KJE Choa Chu Kang West Flyover", group: "kje" },
   "8702": { location: "KJE BKE Exit", group: "kje" },
   "8704": { location: "KJE Choa Chu Kang Dr", group: "kje" },
   "8706": { location: "KJE Tengah Flyover", group: "kje" },
 
-  // SLE
   "9701": { location: "SLE Lentor Flyover", group: "sle" },
   "9702": { location: "SLE Upper Thomson", group: "sle" },
   "9703": { location: "SLE BKE", group: "sle" },
@@ -177,7 +166,6 @@ export function cameraLocationLabel(cameraId: string): string {
   return CAMERA_CATALOG[cameraId.trim()]?.location ?? `Camera ${cameraId}`;
 }
 
-/** Expressway / checkpoint group for filter chips. */
 export function cameraGroup(cameraId: string): CameraGroup {
   return CAMERA_CATALOG[cameraId.trim()]?.group ?? "other";
 }

@@ -7,12 +7,9 @@ import {
 } from "@/lib/layers";
 
 /**
- * Small shared pieces of the layer UI (group header, filter input, eye
- * glyphs) used by both the desktop LayersSidebar and the MobileLayersDrawer,
- * so the two surfaces look and behave identically.
+ * Shared by both the desktop LayersSidebar and the MobileLayersDrawer, so the
+ * two surfaces look and behave identically.
  */
-
-/** Open/closed eye glyph shared by layer rows, group headers and the drawer. */
 export function EyeGlyph({
   visible,
   className = "h-3 w-3",
@@ -113,7 +110,6 @@ export function LayerGroupHeader({
   );
 }
 
-/** Compact filter box for the layer list (and other panel lists); matches panel density. */
 export function LayerFilterInput({
   value,
   onChange,

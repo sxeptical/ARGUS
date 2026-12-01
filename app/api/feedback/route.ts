@@ -8,7 +8,6 @@ import { saveFeedback } from "@/lib/feedback-store";
 import { handle } from "@/lib/route-utils";
 import { visitorCountry } from "@/lib/visitor-country";
 
-/** Whether this visitor is offered the feedback form (Singapore only). */
 export async function GET(request: Request) {
   return handle(
     request,

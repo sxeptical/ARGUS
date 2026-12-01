@@ -61,8 +61,6 @@ const emptyOnExternalApiError = (error: unknown): FlightState[] => {
   throw error;
 };
 
-// ---------- Direction classification ----------
-
 const bearingDegrees = (
   fromLat: number,
   fromLon: number,
@@ -111,8 +109,6 @@ const isSingaporeAirport = (
 ): boolean =>
   SG_AIRPORT_ICAO.has(normalizeCode(icao)) ||
   SG_AIRPORT_IATA.has(normalizeCode(iata));
-
-// ---------- airplanes.live (primary) ----------
 
 const toFlightStateFromAirplanesLive = (
   ac: AirplanesLiveAircraft,
@@ -235,8 +231,6 @@ const fetchFlightsFromAdsbV2 = async (
   }
   return [...deduped.values()];
 };
-
-// ---------- AviationStack (fallback) ----------
 
 const toFlightStateFromAviationStack = (
   item: AviationStackFlight,
@@ -386,8 +380,6 @@ const fetchFlightsFromAviationStack = async (): Promise<FlightState[]> => {
 
   return [...deduped.values()];
 };
-
-// ---------- OpenSky (fallback) ----------
 
 const toFlightStateFromOpenSky = (
   row: readonly unknown[],
@@ -543,8 +535,6 @@ const filterToSingaporeInboundOutbound = async (
   return checked.filter((flight): flight is FlightState => flight !== null);
 };
 
-// ---------- Public client ----------
-
 export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
   cache.get(
     "flights-sg",
@@ -580,7 +570,6 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         return sorted;
       }
 
-      // Read the last-good snapshot without replacing it on failure.
       return (
         cache.peek<FlightState[]>(
           FLIGHTS_FALLBACK_KEY,

@@ -4,10 +4,10 @@
  * static retail-pharmacy bundle (public/pharmacies.json) from HSA's "Retail
  * pharmacy locations (GEOJSON)" (data.gov.sg, Singapore Open Data Licence).
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos. The CSV listing of the same dataset is not used:
- * it carries pharmacist personal names, which must not reach the bundle.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos. The CSV listing of the same
+ * dataset is not used: it carries pharmacist personal names, which must
+ * not reach the bundle.
  * Similarly, the GeoJSON's BUILDING_NAME is always the literal "Singapore"
  * in this dataset, so it is dropped rather than shown as a building.
  *

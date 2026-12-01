@@ -67,11 +67,9 @@ export type MrtRoutePlan = {
   segments: MrtRouteSegment[];
   transfers: number;
   estimatedMinutes: number;
-  /** Mode used to compute this route. */
   mode: MrtRouteMode;
   /** Live disruption impact on this route (empty when clear). */
   disruption: MrtRouteDisruption;
-  /** Live platform crowd summary along this route. */
   crowd: MrtRouteCrowdSummary;
   /** True when the route detoured around an active disruption on the normal path. */
   detouredForDisruption: boolean;

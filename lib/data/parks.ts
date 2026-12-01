@@ -29,8 +29,6 @@ export const PARKS_GEOJSON: ParksGeoJson = {
     };
   }),
 };
-export const PARK_COUNT = PARKS_GEOJSON.features.filter((feature) => feature.properties.kind === "park").length;
-export const TRAIL_COUNT = PARKS_GEOJSON.features.filter((feature) => feature.properties.kind !== "park").length;
 
 /** One label point per park, so long parks aren't labelled once per map tile. */
 export const PARK_LABELS_GEOJSON = {

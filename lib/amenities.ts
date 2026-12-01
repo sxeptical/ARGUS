@@ -1,7 +1,4 @@
-/**
- * Popup copy for the static mall and hawker centre
- * layers. Pure so the map and tests share one definition.
- */
+/** Popup copy for the static mall and hawker centre layers. */
 import type { PopupLine } from "@/lib/mobility";
 import type { HawkerCentre, HawkerClosure, Mall, PlacePhoto } from "@/types";
 

@@ -1,5 +1,3 @@
-/** Shared display formatters. */
-
 export function formatSgTime(iso: string): string {
   return new Date(iso).toLocaleTimeString("en-SG", {
     timeZone: "Asia/Singapore",

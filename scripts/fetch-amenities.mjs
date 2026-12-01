@@ -144,8 +144,6 @@ async function fetchMalls() {
   return { malls: malls.sort((a, b) => a.name.localeCompare(b.name, "en-SG")), enriched: matched.size, wikidataIds };
 }
 
-// ---------- Mall photos (Wikidata → Wikimedia Commons) ----------
-
 const distance = (a, b) => Math.hypot(a.lat - b.lat, a.lng - b.lng);
 
 // OSM mall name → Wikidata label, where the two name the same place differently.

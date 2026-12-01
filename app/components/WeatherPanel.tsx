@@ -671,7 +671,6 @@ const RAIN_TEXT_CLASS: Record<RainMapTone, string> = {
   danger: "text-danger",
 };
 
-/** Compact 1-line summary for a 24h period (e.g. "Thundery Showers · N, W"). */
 function summarizePeriodRain(period: RainOutlook["periods"][number]): {
   text: string;
   tone: AirQualityTone;
@@ -1001,7 +1000,6 @@ function RainLightningDetail({
 
   return (
     <div className="space-y-2 text-[11px]">
-      {/* Live telemetry tiles */}
       <div className="grid grid-cols-2 gap-1.5">
         <div
           className="border border-line px-2 py-1.5 font-mono"
@@ -1032,7 +1030,6 @@ function RainLightningDetail({
         </div>
       </div>
 
-      {/* Mode tabs: live radar-style vs next 2h forecast */}
       <div
         role="tablist"
         aria-label="Rain map timeframe"
@@ -1093,7 +1090,6 @@ function RainLightningDetail({
         />
       </div>
 
-      {/* Next 24 hours — compact 1-line-per-period table */}
       {outlook.periods.length > 0 ? (
         <div className="space-y-1 border-t border-line pt-2">
           <div className="data-label">Next 24h</div>

@@ -42,7 +42,6 @@ export function projectToMinimap(lat: number, lng: number): { x: number; y: numb
   };
 }
 
-/** Project a `GeoFilter` circle into an ellipse in the minimap SVG coordinate space. */
 export function geoFilterToMinimapEllipse(geoFilter: GeoFilter): {
   cx: number;
   cy: number;
@@ -77,7 +76,6 @@ function ringToSvgPath(ring: ReadonlyArray<ReadonlyArray<number>>): string {
   return parts.join(" ");
 }
 
-/** Project a Polygon/MultiPolygon geometry into an SVG path string. */
 export function geometryToSvgPath(geometry: ForecastAreaGeometry): string {
   const rings =
     geometry.type === "Polygon"
@@ -131,7 +129,6 @@ export function areaTouchesGeoFilter(
   return distanceM(geoFilter.center, [lng, lat]) <= geoFilter.radiusM;
 }
 
-/** Filter a list of NEA forecast area names to those touching `geoFilter`. */
 export function filterAreaNamesByGeoFilter(
   names: ReadonlyArray<string>,
   geoFilter: GeoFilter | null | undefined,

@@ -11,9 +11,8 @@
  * URL, so it is not stored. Freshness is per-record FMEL_UPD_D; no
  * catalogue date is trusted.
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";

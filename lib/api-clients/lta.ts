@@ -101,9 +101,8 @@ const nullOn404 = (error: unknown): null => {
 type LtaPage<T> = { readonly value: ReadonlyArray<T> } | null;
 
 /**
- * Fetch concurrent OData pages until a short or empty page. Fail at the page
- * cap rather than return a truncated dataset. When `signal` aborts (the
- * enclosing deadline fired), no further batches are requested.
+ * Fail at the page cap rather than return a truncated dataset. When `signal`
+ * aborts (the enclosing deadline fired), no further batches are requested.
  */
 export const collectLtaPages = async <A>(
   fetchPage: (skip: number, signal?: AbortSignal) => Promise<LtaPage<A>>,
@@ -290,7 +289,6 @@ const parseStationCodes = (
     .map((code) => code.trim())
     .filter(Boolean);
 
-/** Normalize either TrainServiceAlerts wrapper shape. */
 export const normalizeTrainServiceAlerts = (
   payload: LtaTrainServiceAlertsResponse,
 ): TrainServiceAlert[] => {
@@ -544,10 +542,6 @@ const EV_BATCH_FILE_TIMEOUT_MS = 30_000;
 const EV_AVAILABLE = "1";
 const EV_OCCUPIED = "0";
 
-/**
- * Summarize each EV location's charging points into connector counts, peak
- * power, and operator/plug lists. Pure, so it is directly unit-testable.
- */
 export const normalizeEvChargingLocations = (
   rows: ReadonlyArray<RawEvLocation>,
 ): EvChargingLocation[] =>

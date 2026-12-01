@@ -42,8 +42,6 @@ const anotherDialogIsOpen = () =>
  * eligible). It opens by itself on a first visit and when the visitor comes
  * back after a while. A first-time visitor has nothing to rate yet, so they
  * only get a short invitation to try the app; returning visitors get the form.
- * Once closed it stays tucked against the top edge of the screen, centred, as a
- * small tab that reopens it.
  */
 export default function FeedbackWidget() {
   const [eligible, setEligible] = useState(false);
@@ -179,7 +177,6 @@ function FeedbackDialog({
     }
   };
 
-  // Once sent, show only the thank-you box: no title bar, no Esc button.
   if (status === "sent") {
     return (
       <div

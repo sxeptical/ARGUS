@@ -12,7 +12,6 @@ export function IntelPanel({
   title: string;
   badge: string;
   children: ReactNode;
-  /** Extra classes on the panel section (e.g. `xl:flex xl:flex-col`). */
   className?: string;
   /** When set, children are wrapped in a div with these classes (e.g. an
       internal scroll area) — useful for panels that should pin their header
@@ -102,7 +101,6 @@ export function KeyProse({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Legend key for area and path layers: a filled area, a solid or a dashed line. */
 export function LegendSwatch({ shape, tone, label }: { shape: "area" | "line" | "dashed"; tone: string; label: string }) {
   const swatch =
     shape === "area"

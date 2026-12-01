@@ -17,9 +17,8 @@
  * helper. Freshness is per-record FMEL_UPD_D for CHAS; no catalogue date
  * is trusted.
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";
@@ -31,7 +30,6 @@ import { inSingapore, phoneOf, round, text } from "./lib/place-fields.mjs";
 const CHAS_DATASET = "d_548c33ea2d99e29ec63a7cc9edcccedc";
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 
-// "1 Joo Koon Circle, Fairprice Hub, Singapore 629117"
 const composeAddress = (p) => {
   const street = [text(p.BLK_HSE_NO), text(p.STREET_NAME)].filter(Boolean).join(" ");
   const base = [street, text(p.BUILDING_NAME)].filter(Boolean).join(", ");
@@ -115,7 +113,6 @@ const sites = [...clinics, ...hospitals.places, ...dentists.places].sort((a, b) 
 );
 if (sites.length < 1400) throw new Error(`Healthcare sources returned only ${sites.length} named sites`);
 
-// Photos: hospitals only, Commons only (see header).
 const hospitalPlaces = sites.filter((site) => site.kind === "hospital");
 const { photos, stats } = await fetchPlacePhotos(hospitalPlaces, {
   overpassQuery: `[out:json][timeout:90];area["ISO3166-1"="SG"]->.a;nwr["amenity"="hospital"]["wikidata"](area.a);out center tags;`,

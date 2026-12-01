@@ -14,7 +14,6 @@ export const SCHOOL_LEVEL_LABEL: Record<SchoolLevel, string> = {
   university: "University",
 };
 
-/** What the place is, e.g. "Primary school", "Polytechnic". */
 export const SCHOOL_KIND_LABEL: Record<SchoolLevel, string> = {
   primary: "Primary school",
   secondary: "Secondary school",

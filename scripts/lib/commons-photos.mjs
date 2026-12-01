@@ -186,9 +186,8 @@ export const pickPhotos = (titles, infoByTitle, now = new Date()) => {
 };
 
 /**
- * Up to MAX_PHOTOS_PER_PLACE Commons photos per place, keyed by place id.
- * `itemFor` picks the place's Wikidata item (or undefined); `photoOptions`
- * is passed to resolvePhotoInfo.
+ * Up to MAX_PHOTOS_PER_PLACE Commons photos per place, keyed by place id;
+ * `itemFor` picks the place's Wikidata item (or undefined).
  */
 export async function fetchCommonsPhotos(places, itemFor, photoOptions) {
   const candidates = new Map();

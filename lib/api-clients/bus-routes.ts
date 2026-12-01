@@ -37,8 +37,6 @@ const LOOP_TERMINUS_RADIUS_M = 300;
 /** Polyline start and end this close together → closed loop geometry. */
 const CLOSED_PATH_RADIUS_M = 200;
 
-// ---------- Bus routes index ----------
-
 type IndexedBusRouteStop = {
   readonly busStopCode: string;
   readonly stopSequence: number;
@@ -63,7 +61,6 @@ const buildBusRoutesIndex = (
     readonly BusStopCode: string;
   }>,
 ): BusRoutesIndex => {
-  // Accumulate unordered, then sort each direction by StopSequence.
   const raw: BusRoutesIndex = new Map();
 
   for (const row of rows) {
@@ -122,8 +119,6 @@ const getBusRoutesIndex = (
       ),
     { signal },
   );
-
-// ---------- BusRouter geometry ----------
 
 /**
  * Decode a Google-encoded polyline into [lng, lat] pairs.
@@ -268,7 +263,6 @@ const projectStopsOntoPath = (
   return projections;
 };
 
-/** Rotate closed loop paths to begin at the first stop. */
 const startLoopAtFirstStop = (
   path: Array<[number, number]>,
   stops: ReadonlyArray<BusRouteStop>,
@@ -477,8 +471,6 @@ export const directionsLeavingStop = <
   return serving.length > 0 ? serving : directions;
 };
 
-// ---------- Route assembly ----------
-
 const findCaseInsensitiveKey = (
   index: Map<string, unknown>,
   serviceNo: string,
@@ -589,7 +581,6 @@ export const getBusRoute = async (
   const preferredDir =
     matchingDirections.length === 1 ? matchingDirections[0] : null;
 
-  // Attach road-following geometry when BusRouter data is available.
   const geometryIndex = await getBusRouterGeometryIndex(signal);
   let patterns =
     geometryIndex.get(serviceKey) ??

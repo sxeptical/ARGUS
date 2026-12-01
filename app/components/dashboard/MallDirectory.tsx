@@ -20,10 +20,9 @@ const fetchStoreList = async (url: string): Promise<MallStore[]> => {
 export const hasStoreDirectory = (mallId: string) => mallStoresUrl(mallId) !== null;
 
 /**
- * A mall's shops for the focus dialog (fetched when it opens), filterable by
- * name/unit, category and halal, grouped by floor. From `md` (768px) up it fills its
- * column and scrolls the list itself; below that it flows with the dialog,
- * keeping the filters pinned. Key it by mall so filters reset per mall.
+ * From `md` up it fills its column and scrolls the list itself; below that it
+ * flows with the dialog, keeping the filters pinned. Key it by mall so filters
+ * reset per mall.
  */
 export function MallStoreDirectory({ mallId, mallName }: { mallId: string; mallName: string }) {
   const { data: stores, error, isLoading, mutate } = useSWRImmutable<MallStore[], Error>(mallStoresUrl(mallId), fetchStoreList);

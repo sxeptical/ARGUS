@@ -37,7 +37,6 @@ const jsonResponse = (
     headers: { ...NO_STORE_HEADERS, ...headers },
   });
 
-/** Read and validate a required query parameter, preserving existing errors. */
 export function requiredQueryParam(
   request: Request,
   name: string,
@@ -58,7 +57,6 @@ export function requiredQueryParam(
   return value;
 }
 
-/** Read and validate an optional query parameter. */
 export function optionalQueryParam(
   request: Request,
   name: string,

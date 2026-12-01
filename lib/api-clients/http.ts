@@ -8,10 +8,7 @@ import {
 
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
-/**
- * Reject with `TimeoutError` when `run` outlives `ms`. The signal aborts at
- * the deadline so `run` can cancel a fetch it owns.
- */
+/** The signal aborts at the deadline so `run` can cancel a fetch it owns. */
 export async function withTimeout<A>(
   service: string,
   ms: number,

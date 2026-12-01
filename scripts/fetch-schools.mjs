@@ -15,11 +15,8 @@
  *  - Autonomous universities and polytechnics: a hand-curated list (see
  *    HIGHER_LEARNING), pinned on named OneMap buildings.
  *
- * Fails its guard if fewer than 320 MOE schools geocode.
- *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";
@@ -48,8 +45,6 @@ const normalizeLoose = (name) =>
     .trim();
 const slug = (name) => normalize(name) || "school";
 
-// Only these columns are read. principal/VP name columns are deliberately
-// never read or stored.
 const LEVEL_BY_CODE = {
   PRIMARY: "primary",
   SECONDARY: "secondary",
@@ -128,7 +123,7 @@ for (const row of rows.slice(1)) {
 
 if (schools.length < 330) throw new Error(`MOE dataset returned only ${schools.length} schools`);
 
-// --- Autonomous universities and polytechnics (MOE's publicly funded
+// Autonomous universities and polytechnics (MOE's publicly funded
 // institutes of higher learning). No open dataset lists them with
 // coordinates, so this short, stable list is curated by hand: one pin per
 // main campus, placed on the OneMap building named here (exact building +
@@ -151,7 +146,6 @@ const HIGHER_LEARNING = [
   { name: "Republic Polytechnic", level: "polytechnic", building: "REPUBLIC POLYTECHNIC (RP)", address: "9 Woodlands Avenue 9", postal: "738964", website: "https://www.rp.edu.sg/" },
 ];
 
-// --- OneMap (best name match; results are cached per name) ---
 const onemapCache = new Map();
 async function onemapCoords(name, postal) {
   if (onemapCache.has(name)) return onemapCache.get(name);
@@ -206,7 +200,6 @@ async function onemapCoords(name, postal) {
     }
     if (best) break;
   }
-  // Pace the API politely and cache so repeats are free.
   const coords = best
     ? { lat: round(Number(best.LATITUDE)), lng: round(Number(best.LONGITUDE)) }
     : null;
@@ -215,7 +208,6 @@ async function onemapCoords(name, postal) {
   return coords;
 }
 
-// --- OSM fallback (name match, postcode preferred) ---
 const overpass = await fetchJson(OVERPASS_URL, {
   method: "POST",
   headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
@@ -270,7 +262,6 @@ if (geocoded < 320) {
   throw new Error(`Only ${geocoded} schools geocoded (OneMap ${geocodedOneMap}, OSM ${geocodedOsm}); ungeocoded: ${ungeocoded.slice(0, 10).join("; ")}`);
 }
 
-// Higher learning: the named OneMap building at the listed postcode.
 async function onemapBuilding(building, postal) {
   for (let attempt = 1; attempt <= 4; attempt++) {
     const res = await fetch(

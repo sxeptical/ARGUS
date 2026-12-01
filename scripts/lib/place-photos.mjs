@@ -27,8 +27,6 @@ const GENERIC_WORDS = new Set(["cc", "community", "centre", "center", "club", "h
 /** Place name without generic venue words, e.g. "Sengkang" from "Sengkang CC". */
 export const distinctiveTerm = (name) =>
   String(name ?? "").trim().split(/\s+/).filter((word) => !GENERIC_WORDS.has(word.toLowerCase())).join(" ");
-// "Sengkang CC" / "Sengkang Community Club" → "sengkang": the generic
-// venue words carry no identity, so they don't block a name match.
 export const distinctiveKey = (name) =>
   normalizeName(String(name ?? "").replace(/\b(?:cc|community|centre|center|club|hall|hub)\b/gi, " "));
 
@@ -88,7 +86,7 @@ const tokenOverlap = (a, b) => {
 export const nameOverlap = (a, b) =>
   Math.max(0, ...nameVariants(a).flatMap((x) => nameVariants(b).map((y) => tokenOverlap(x, y))));
 /** Loose name match: most of the longer name's distinctive words agree. */
-export const namesMatch = (a, b) => nameOverlap(a, b) > 0.5;
+const LOOSE_NAME_MATCH = 0.5;
 // A rail station shares its neighbourhood's name ("Raffles Place MRT
 // station") but is never the heritage site.
 const RAIL_STATION_RE = /\b(?:mrt|lrt)\b/i;
@@ -198,13 +196,13 @@ const searchItemIds = async (term) => {
  * `itemPool` is an optional curated list of Wikidata items (see
  * fetchDesignatedItems) tried next; `searchNames(place)` yields label-search
  * terms for places still unmatched. Names must match exactly on distinctive
- * words, or with `looseNames` via namesMatch (rail stations excluded) — for
+ * words, or with `looseNames` by nameOverlap above LOOSE_NAME_MATCH (rail stations excluded) — for
  * heritage records whose names drift from Wikidata's. `exclusiveGroup(place)`
- * lets one item serve only one place per group. `photoOptions` is
- * passed to resolvePhotoInfo. Returns `{ photos, stats, matches }`: `stats`
- * counts places given a Wikidata item (`matched`, of which `pooled` via the
- * pool) and label searches run (`searched`); `matches` maps place id to
- * the chosen item's label, for reviewing loose matches.
+ * lets one item serve only one place per group. Returns
+ * `{ photos, stats, matches }`: `stats` counts places given a Wikidata item
+ * (`matched`, of which `pooled` via the pool) and label searches run
+ * (`searched`); `matches` maps place id to the chosen item's label, for
+ * reviewing loose matches.
  */
 export async function fetchPlacePhotos(
   places,
@@ -220,7 +218,6 @@ export async function fetchPlacePhotos(
   },
 ) {
   const stats = { matched: 0, pooled: 0, searched: 0 };
-  // Best name score of `names` against the place (0 when none matches).
   const nameScore = (place, names) => {
     if (!looseNames) {
       const key = distinctiveKey(place.name);
@@ -228,7 +225,7 @@ export async function fetchPlacePhotos(
     }
     if (names.some((name) => RAIL_STATION_RE.test(name))) return 0;
     const best = Math.max(0, ...names.map((name) => nameOverlap(place.name, name)));
-    return best > 0.5 ? best : 0;
+    return best > LOOSE_NAME_MATCH ? best : 0;
   };
   // Closest best-named candidate within radiusM as { candidate, score,
   // distance }, or undefined.
@@ -252,7 +249,6 @@ export async function fetchPlacePhotos(
     return /^Q\d+$/.test(qid ?? "") && elementPoint(element);
   });
 
-  // place id → { id, score, distance, pooled }
   const chosen = new Map();
   const needsSearch = [];
   for (const place of places) {

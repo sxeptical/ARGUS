@@ -24,8 +24,7 @@ export function generateNonce(): string {
 /**
  * Builds the document CSP. Nonce-based script-src replaces `'unsafe-inline'`;
  * `'strict-dynamic'` lets the nonce-authorized Next.js bootstrap load its own
- * chunks. Every non-script directive mirrors the previous `next.config.ts`
- * policy (MapLibre tiles/worker, camera + Wikimedia + NEA images, fonts).
+ * chunks.
  */
 export function buildContentSecurityPolicy(
   nonce: string,

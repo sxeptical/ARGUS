@@ -93,7 +93,6 @@ export function FocusDialog({
 type AmenityDetails = {
   /** Dialog header, e.g. "Hawker Centre". */
   kind: string;
-  /** Facts shown above the address row. */
   rows?: ReactNode;
   website?: { href: string; label?: string; text?: string };
   /** Data source credit shown under the details. */

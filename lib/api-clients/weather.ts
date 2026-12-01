@@ -304,8 +304,6 @@ export const getWeather = (signal?: AbortSignal): Promise<WeatherData> =>
     )
     .then((snapshot) => snapshot.data);
 
-// ---------- Lightning and heavy-rain alerts ----------
-
 // Lightning arrives in two-minute records; poll near that pace.
 const WEATHER_ALERTS_CACHE_TTL_MS = 2 * 60 * 1000;
 const FORECAST_AREAS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;

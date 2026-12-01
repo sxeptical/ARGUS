@@ -73,8 +73,6 @@ export function parseGeoFilterRadius(stored: unknown): number | undefined {
   );
 }
 
-// ---------- MRT route planner ----------
-
 export const MRT_START_KEY = "argus.prefs.mrt.start.v1";
 export const MRT_END_KEY = "argus.prefs.mrt.end.v1";
 export const MRT_ROUTE_MODE_KEY = "argus.prefs.mrt.mode.v1";
@@ -92,8 +90,6 @@ export function parseMrtRouteMode(stored: unknown): MrtRouteMode | undefined {
     ? (stored as MrtRouteMode)
     : undefined;
 }
-
-// ---------- Notifications ----------
 
 export const NOTIFICATION_PREFS_KEY = "argus.prefs.notifications.v1";
 export const SEEN_SIGNALS_KEY = "argus.prefs.notifications.seen.v1";
@@ -123,8 +119,7 @@ export function parseSeenSignals(stored: unknown): SeenSignals | undefined {
 /**
  * `parseSensorVisibility` for sub-filters (gym brands, heritage kinds, ...):
  * like the toggle UI, a stored all-false selection would strand the layer
- * empty, so it falls back to every option on. Unknown stored keys are
- * dropped, as with `parseSensorVisibility`.
+ * empty, so it falls back to every option on.
  */
 export function parseLayerOptionSelection<K extends string>(
   stored: unknown,
@@ -135,8 +130,6 @@ export function parseLayerOptionSelection<K extends string>(
   if (Object.values(parsed).every((flag) => !flag)) return { ...defaults };
   return parsed;
 }
-
-// ---------- Boolean flags and derived keys ----------
 
 export const AIR_SECTION_PINNED_KEY = "argus.prefs.air.section.pinned.v1";
 export const RAIN_SECTION_PINNED_KEY = "argus.prefs.rain.section.pinned.v1";

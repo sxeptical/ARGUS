@@ -14,10 +14,8 @@ type FocusTrapOptions = {
 };
 
 /**
- * Keeps Tab/Shift+Tab inside `containerRef` while `active` and restores focus
- * when the trap deactivates. Escape handling stays with the caller so a dialog
- * can mark the event as handled (`preventDefault`) before other document
- * listeners react to it.
+ * Escape handling stays with the caller so a dialog can mark the event as
+ * handled (`preventDefault`) before other document listeners react to it.
  */
 export function useFocusTrap<T extends HTMLElement>(
   containerRef: RefObject<T | null>,

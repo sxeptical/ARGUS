@@ -91,13 +91,12 @@ export function selectNotifiable(
 }
 
 /**
- * Add new signals to a toast or alert list, drop any that have cleared, and
- * refresh retained ones from the latest feed. Signal ids are deliberately
- * stable across polls, so the text behind an id can change — LTA rewording, a
- * higher PSI — without becoming a new signal. Retained rows keep their
- * position and id, so toasts, keys and unread bookkeeping are untouched.
- * Returns `current` when nothing changed so React can skip the re-render.
- * Rows in `unknownIds` are kept as they are: their feed can't say they cleared.
+ * Signal ids are deliberately stable across polls, so the text behind an id
+ * can change — LTA rewording, a higher PSI — without becoming a new signal.
+ * Retained rows keep their position and id, so toasts, keys and unread
+ * bookkeeping are untouched. Returns `current` when nothing changed so React
+ * can skip the re-render. Rows in `unknownIds` are kept as they are: their
+ * feed can't say they cleared.
  */
 export function mergeActiveSignals(
   current: readonly SignalRow[],
@@ -161,8 +160,6 @@ export function buildBrowserNotifications(
     body: signal.text,
   }));
 }
-
-// ---------- Browser Notification API ----------
 
 export type BrowserPermission = NotificationPermission | "unsupported";
 

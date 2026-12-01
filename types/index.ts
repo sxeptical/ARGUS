@@ -452,7 +452,6 @@ export const GYM_CATEGORIES = [
 ] as const;
 export type GymCategory = (typeof GYM_CATEGORIES)[number];
 
-/** Every operator brand the gym bundle can carry. */
 export const GYM_BRANDS = [
   "ActiveSG",
   "Anytime Fitness",
@@ -475,7 +474,6 @@ export const GYM_BRANDS = [
 ] as const;
 export type GymBrand = (typeof GYM_BRANDS)[number];
 
-/** Where the gym record came from. */
 export const GYM_SOURCES = ["alltheplaces", "osm", "sportsg", "curated"] as const;
 export type GymSource = (typeof GYM_SOURCES)[number];
 

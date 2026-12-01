@@ -26,8 +26,6 @@ export const FeedbackSubmissionSchema = z.object({
 
 export type FeedbackSubmission = z.infer<typeof FeedbackSubmissionSchema>;
 
-// ---------- When the form opens by itself ----------
-
 export const FEEDBACK_PROMPT_KEY = "argus.feedback.prompt.v1";
 
 /** Away for longer than this counts as coming back to the site. */

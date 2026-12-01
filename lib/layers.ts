@@ -1,12 +1,10 @@
 /**
  * Layer registry: the single source of truth for every toggleable map layer.
  *
- * Layers used to be defined piecewise in five places (the SensorKey union,
- * the default visibility state, the sidebar rows, the mobile drawer dots and
- * the map legend), so adding one meant editing all of them and they could
- * drift. Everything the UI needs to know about a layer now lives here; the
- * sidebar, the mobile drawer and the map legend all derive from this
- * registry, so the layer list can grow without the UI growing with it.
+ * Everything the UI needs to know about a layer lives here: the SensorKey
+ * union, default visibility, the sidebar rows, the mobile drawer dots and the
+ * map legend all derive from this registry, so they cannot drift apart and the
+ * layer list can grow without the UI growing with it.
  *
  * To add a layer:
  * 1. Add an entry to LAYERS (in display order within its group). Its key

@@ -6,8 +6,6 @@
 
 export type TimestampedPoint = { readonly timestamp: string };
 
-// ---------- JSON storage primitives ----------
-
 export function readStoredJson(key: string): unknown {
   if (typeof window === "undefined") return null;
   try {
@@ -27,8 +25,6 @@ export function writeStoredJson(key: string, value: unknown): void {
     // Storage failures leave the in-memory history usable.
   }
 }
-
-// ---------- Point list helpers ----------
 
 function byTimestamp(a: TimestampedPoint, b: TimestampedPoint): number {
   return Date.parse(a.timestamp) - Date.parse(b.timestamp);
@@ -67,8 +63,6 @@ export function writePointList<T extends TimestampedPoint>(
 ): void {
   writeStoredJson(key, points.slice(-maxPoints));
 }
-
-// ---------- Keyed stores of point lists ----------
 
 export type PointStore<T extends TimestampedPoint> = Readonly<
   Record<string, readonly T[]>

@@ -45,7 +45,6 @@ import {
   type PlacePhoto,
 } from "@/types";
 
-/** The fields every amenity record shares. */
 export type AmenityPlace = {
   id: string;
   name: string;
@@ -202,7 +201,6 @@ export type LayerOption = { readonly value: string; readonly label: string; read
 /** Which options of one sub-filter are on; an absent option reads as on. */
 export type OptionSelection = Readonly<Record<string, boolean>>;
 
-/** Sub-filter selections for every amenity that has one, keyed by type. */
 export type AmenityFilters = Readonly<Partial<Record<AmenityType, OptionSelection>>>;
 
 /** A registry entry with the record type erased, for code that loops over all amenities. */
@@ -246,13 +244,11 @@ export const AMENITY_LAYER_BY_TYPE: ReadonlyMap<AmenityType, AmenityLayer> = new
   AMENITY_LAYERS.map((amenity) => [amenity.type, amenity]),
 );
 
-/** Whether a place passes its layer's sub-filter (if any). */
 export function passesSubFilter(amenity: AmenityLayer, filters: AmenityFilters, place: AmenityPlace): boolean {
   const selection = filters[amenity.type];
   return !amenity.filter || !selection || selection[amenity.filter.of(place)] !== false;
 }
 
-/** The places a layer shows once its sub-filter (if any) is applied. */
 export function visiblePlaces(amenity: AmenityLayer, filters: AmenityFilters): ReadonlyArray<AmenityPlace> {
   if (!amenity.filter || !filters[amenity.type]) return amenity.places;
   return amenity.places.filter((place) => passesSubFilter(amenity, filters, place));
@@ -266,7 +262,6 @@ export const AMENITY_COLLISION_RADIUS_M = 24;
 const AMENITY_COLLISION_SPACING_M = 12;
 const METRES_PER_DEGREE_LAT = (Math.PI / 180) * 6_371_000;
 
-/** Least it takes for the offset maths: a layer name and its points. */
 type OffsetLayer = {
   readonly type: string;
   readonly places: ReadonlyArray<{ readonly id: string; readonly lat: number; readonly lng: number }>;
@@ -286,7 +281,6 @@ function metresBetween(a: AmenityDisplayPoint, b: AmenityDisplayPoint): number {
   return Math.hypot(dLat, dLng);
 }
 
-/** One member of a collision group. */
 type CoLocatedItem = {
   readonly type: string;
   readonly id: string;
@@ -383,23 +377,6 @@ function ringOffsets(groups: ReadonlyArray<ReadonlyArray<CoLocatedItem>>, radius
   return offsets;
 }
 
-/**
- * Spread co-located points onto a deterministic ring so every dot is visible
- * and clickable. Grouping runs over every registry layer, not just the enabled
- * ones: toggling a layer or sub-filter must not move the markers that remain,
- * so a hidden layer's points still take their places in the ring.
- *
- * Only the returned display positions move. Place records, search results,
- * popups, focus dialogs and radius filtering keep their true coordinates.
- */
-export function computeAmenityOffsets(
-  layers: ReadonlyArray<OffsetLayer>,
-  { thresholdM = AMENITY_COINCIDENCE_THRESHOLD_M, radiusM = AMENITY_COLLISION_RADIUS_M } = {},
-): ReadonlyMap<string, AmenityDisplayPoint> {
-  return ringOffsets(groupCoLocated(layers, thresholdM), radiusM);
-}
-
-/** Collision groups for the whole registry, computed once. */
 const AMENITY_GROUPS = groupCoLocated(AMENITY_LAYERS, AMENITY_COINCIDENCE_THRESHOLD_M);
 
 /** Each grouped place's display key to its whole group (itself included). */
@@ -411,6 +388,8 @@ const AMENITY_GROUP_BY_KEY: ReadonlyMap<string, ReadonlyArray<CoLocatedItem>> = 
  * Display positions for the whole registry, computed once. Every render and
  * source update reads this map, so toggling layers or filters cannot shift a
  * marker: collisions are derived from all layers regardless of visibility.
+ * Only display positions move; place records, search results, popups, focus
+ * dialogs and radius filtering keep their true coordinates.
  */
 export const AMENITY_DISPLAY_COORDS: ReadonlyMap<string, AmenityDisplayPoint> = ringOffsets(AMENITY_GROUPS, AMENITY_COLLISION_RADIUS_M);
 
@@ -419,7 +398,6 @@ export function amenityDisplayPoint(type: AmenityType, place: AmenityPlace): Ame
   return AMENITY_DISPLAY_COORDS.get(amenityDisplayKey(type, place.id)) ?? place;
 }
 
-/** A selected amenity resolved to its record, discriminated by `type`. */
 export type SelectedAmenity = { [K in AmenityType]: { type: K; place: AmenityPlaces[K] } }[AmenityType];
 
 export function findAmenity(type: AmenityType, id: string): SelectedAmenity | null {

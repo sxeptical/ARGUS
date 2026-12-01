@@ -39,7 +39,6 @@ function toLocalMetres(origin: LngLat, [lng, lat]: LngLat): [number, number] {
   ];
 }
 
-/** Inverse of `toLocalMetres`. */
 function fromLocalMetres(origin: LngLat, [x, y]: readonly [number, number]): [number, number] {
   const scale = metresPerRadian(origin[1]);
   return [

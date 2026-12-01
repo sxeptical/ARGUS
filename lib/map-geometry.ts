@@ -107,7 +107,6 @@ export function resolveBusRouteDrawPath(
 
   if (fullCoords.length < 2) return [];
 
-  // Prefer path index (road geometry); fall back to stop index (chords).
   const startIdx =
     overlay.path.length >= 2
       ? overlay.selectedPathIndex
@@ -136,7 +135,6 @@ export function resolveBusRouteDrawPath(
     return [start, ...fullCoords.slice(startIdx + 1)];
   }
 
-  // No stop context (or stop is the terminus) → full active direction only.
   return fullCoords;
 }
 
@@ -190,7 +188,6 @@ export function buildBusRouteGeoJson(
     return EMPTY_BUS_ROUTE_GEOJSON;
   }
 
-  // Single polyline only — remaining path from selected stop to destination.
   return {
     type: "FeatureCollection",
     features: [
@@ -212,8 +209,8 @@ export function buildBusRouteStopsGeoJson(
 
   // `resolveRemainingRouteStops` starts at the selected stop, except when the
   // selected stop is the terminus or nothing is selected, where it returns the
-  // whole list. Track the offset so only the real selected stop gets the role
-  // (the route origin used to be marked "selected" in those cases).
+  // whole list. Track the offset so only the real selected stop gets the role,
+  // never the route origin.
   const selectedStopIndex =
     overlay.selectedStopIndex !== null &&
     overlay.selectedStopIndex >= 0 &&

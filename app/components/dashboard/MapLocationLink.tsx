@@ -1,9 +1,5 @@
 import { googleMapsUrl } from "@/lib/maps-links";
 
-/**
- * Focus-dialog row whose value links out in a new tab, styled like the
- * KeyValue rows around it (label left, value right, ↗ marks it external).
- */
 export function ExternalLinkRow({
   label,
   href,

@@ -15,9 +15,8 @@
  * the bare postcode. Freshness is per-record FMEL_UPD_D; no catalogue date
  * is trusted.
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";
@@ -50,7 +49,6 @@ for (const feature of features) {
     skipped.push(name ?? "(unnamed)");
     continue;
   }
-  // KEEPERNAME and HYPERLINK are intentionally unread (see header).
   hotels.push({
     id: `hotel-${props.OBJECTID}`,
     name,

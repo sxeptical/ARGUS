@@ -187,10 +187,6 @@ export interface CheckpointTravelTime {
   readonly zoom: number;
 }
 
-/**
- * Group EstTravelTimes segments by (expressway, direction, farEndPoint) and sum
- * segment minutes to get each corridor's total estimated travel time.
- */
 export const buildTravelTimeCorridors = (
   segments: ReadonlyArray<ExpresswayTravelTimeSegment>,
 ): TravelTimeCorridor[] => {
@@ -285,7 +281,6 @@ export const extractCheckpointTravelTimes = (
   return results;
 };
 
-/** Highlight elevated per-segment travel times on expressway corridors. */
 export const corridorTone = (corridor: TravelTimeCorridor): SpeedBandTone => {
   if (corridor.segments.length === 0) return "muted";
   const avgPerSegment = corridor.totalMinutes / corridor.segments.length;

@@ -44,7 +44,6 @@ const CARPARK_STATUS: Record<AvailabilityTone, string> = {
 const freeLots = (count: number, vehicle: string) =>
   count === 0 ? `No ${vehicle} lots free` : `${plural(count, `${vehicle} lot`, `${vehicle} lots`)} free`;
 
-/** Plain-language popup lines: status, then free lots per vehicle class. */
 export const describeCarpark = (carpark: CarparkAvailability): PopupLine[] => {
   const tone = carparkTone(carpark);
   return [
@@ -57,7 +56,6 @@ export const describeCarpark = (carpark: CarparkAvailability): PopupLine[] => {
   ];
 };
 
-/** Plain-language popup lines: free chargers, top speed, then operator. */
 export const describeEvCharger = (location: EvChargingLocation): PopupLine[] => {
   const tone = evChargerTone(location);
   const status =

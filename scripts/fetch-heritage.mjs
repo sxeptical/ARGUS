@@ -20,9 +20,8 @@
  * only when it resolves; NHB id fields differ (OBJECTID_1 vs OBJECTID).
  * Freshness is per-record FMEL_UPD_D; no catalogue date is trusted.
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { ARCHIVAL_PHOTO_OPTIONS, fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";
@@ -34,7 +33,6 @@ const NHB_HISTORIC = "d_31e16b12809e66673e90d8b04fdee1b2";
 const NHB_MONUMENTS = "d_b29c230ec6b609e29ed42f71ca9a8767";
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 
-// "2 Cox Terrace, Battlebox Entrance, Fort Canning Park, Singapore 179622"
 const composeAddress = (props) => {
   const street = [text(props.ADDRESSBLOCKHOUSENUMBER), text(props.ADDRESSSTREETNAME)].filter(Boolean).join(" ");
   const base = [street, text(props.ADDRESSBUILDINGNAME)].filter(Boolean).join(", ");
@@ -131,7 +129,6 @@ const resolving = await keepResolving([...historic.sites, ...monumentsResult.sit
 for (const site of [...historic.sites, ...monumentsResult.sites]) {
   if (site.website && resolving.get(site.website) !== true) site.website = null;
 }
-// OpenStreetMap museums: named, in bounds, not access=private.
 const overpass = await fetchJson(OVERPASS_URL, {
   method: "POST",
   headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },

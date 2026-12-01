@@ -1,7 +1,4 @@
-/**
- * Popup copy for the static hotel layer. Pure so the map
- * and tests share one definition.
- */
+/** Popup copy for the static hotel layer. */
 import { photoCredit } from "@/lib/amenities";
 import type { PopupLine } from "@/lib/mobility";
 import type { Hotel } from "@/types";

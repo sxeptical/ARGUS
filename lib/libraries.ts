@@ -1,7 +1,4 @@
-/**
- * Popup copy for the static public-library layer. Pure
- * so the map and tests share one definition.
- */
+/** Popup copy for the static public-library layer. */
 import { photoCredit } from "@/lib/amenities";
 import type { PopupLine } from "@/lib/mobility";
 import type { PublicLibrary } from "@/types";

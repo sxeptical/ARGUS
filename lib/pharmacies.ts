@@ -1,7 +1,4 @@
-/**
- * Popup copy for the static pharmacy layer. Pure so the
- * map and tests share one definition.
- */
+/** Popup copy for the static pharmacy layer. Pure so the map and tests share one definition. */
 import type { PopupLine } from "@/lib/mobility";
 import type { Pharmacy } from "@/types";
 

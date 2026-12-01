@@ -19,9 +19,8 @@
  * Photos are Wikimedia Commons only, via the place-photos helper. Freshness
  * is per-record FMEL_UPD_D for NLB; no catalogue date is trusted.
  *
- * This is a separate script and output from scripts/fetch-amenities.mjs,
- * following the gyms pattern: rerunning it never refetches hawker centres,
- * malls, or their photos.
+ * Separate from scripts/fetch-amenities.mjs: rerunning it never refetches
+ * hawker centres, malls, or their photos.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { fetchJson, USER_AGENT } from "./lib/commons-photos.mjs";
@@ -40,7 +39,6 @@ const distMetres = (a, b) => {
   return Math.hypot(dLat * 6371000, dLng * 6371000);
 };
 
-// "23 Serangoon Central, NEX, #04, Singapore 556083"
 const composeAddress = (p) => {
   const street = [text(p.ADDRESSBLOCKHOUSENUMBER), text(p.ADDRESSSTREETNAME)].filter(Boolean).join(" ");
   const floor = text(p.ADDRESSFLOORNUMBER);
@@ -69,7 +67,6 @@ for (const feature of features) {
     nlbSkipped.push(name ?? "(unnamed)");
     continue;
   }
-  // HYPERLINK/PHOTOURL intentionally unread (see header).
   libraries.push({
     id: `nlb-${String(code ?? name).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
     name,
@@ -115,8 +112,8 @@ libraries.push(...added);
 libraries.sort((a, b) => a.name.localeCompare(b.name, "en-SG"));
 if (libraries.length < 28) throw new Error(`Library sources returned only ${libraries.length} branches`);
 
-// Photos: Commons only (see header). The library wikidata bridge covers OSM
-// branches directly; NLB branches match on name + proximity.
+// The library wikidata bridge covers OSM branches directly; NLB branches
+// match on name + proximity.
 const { photos, stats } = await fetchPlacePhotos(libraries, {
   overpassQuery: `[out:json][timeout:90];area["ISO3166-1"="SG"]->.a;nwr["amenity"="library"]["wikidata"](area.a);out center tags;`,
   radiusM: 300,

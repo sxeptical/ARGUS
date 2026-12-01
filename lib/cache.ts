@@ -63,7 +63,6 @@ const negativeTtlFor = (error: unknown, override?: number): number => {
 
 export function createCache() {
   const entries = new Map<string, CacheEntry>();
-  // Concurrent callers await the same producer promise.
   const inFlight = new Map<string, Promise<unknown>>();
 
   const store = (

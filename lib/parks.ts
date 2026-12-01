@@ -99,7 +99,6 @@ export type ParkFeatureDetails = {
   photos?: ReadonlyArray<PlacePhoto>;
 };
 
-/** Plain-language popup lines explaining what the hovered feature is. */
 export function describeParkFeature(feature: ParkFeatureDetails): PopupLine[] {
   const lines: PopupLine[] = [{ text: feature.name, kind: "name" }];
   if (feature.kind === "park") {
