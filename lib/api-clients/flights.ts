@@ -29,6 +29,15 @@ const FLIGHT_TIMEOUT_MS = 6_000;
 const FLIGHTS_CACHE_TTL_MS = 15_000;
 const FLIGHTS_FALLBACK_KEY = "flights-sg-fallback";
 const FLIGHTS_FALLBACK_MAX_AGE_MS = 10 * 60 * 1000;
+/** A budget-truncated snapshot should be retried soon, but not on every poll. */
+const FLIGHTS_PARTIAL_CACHE_TTL_MS = 5_000;
+
+/** Arrays returned before enrichment finished; invisible to JSON. */
+const partialFlightSnapshots = new WeakSet<ReadonlyArray<FlightState>>();
+
+export const isPartialFlightSnapshot = (
+  flights: ReadonlyArray<FlightState>,
+): boolean => partialFlightSnapshots.has(flights);
 const FEET_TO_METERS = 0.3048;
 const KNOTS_TO_MPS = 0.514444;
 const FPM_TO_MPS = 0.00508;
@@ -490,6 +499,17 @@ const classifyWithoutRoute = (flight: FlightState): FlightState | null => {
   return flight;
 };
 
+const finalizeFilteredFlights = (
+  results: ReadonlyArray<FlightState | null | undefined>,
+  partial: boolean,
+): FlightState[] => {
+  const filtered = results.filter(
+    (flight): flight is FlightState => flight !== null && flight !== undefined,
+  );
+  if (partial) partialFlightSnapshots.add(filtered);
+  return filtered;
+};
+
 const enrichFlight = async (flight: FlightState): Promise<FlightState | null> => {
   // Flights already tagged with departure/arrival airports (e.g. AviationStack).
   if (flight.departureAirport || flight.arrivalAirport) {
@@ -500,7 +520,9 @@ const enrichFlight = async (flight: FlightState): Promise<FlightState | null> =>
 
   const route =
     flight.callsign && /^[A-Za-z0-9-]{2,12}$/.test(flight.callsign)
-      ? await getFlightRoute(flight.callsign).catch(() => null)
+      ? await getFlightRoute(flight.callsign, undefined, "enrichment").catch(
+          () => null,
+        )
       : null;
 
   if (route && (route.origin || route.destination)) {
@@ -545,9 +567,10 @@ export const filterToSingaporeInboundOutbound = async (
 ): Promise<FlightState[]> => {
   if (flights.length === 0) return [];
   if (Date.now() >= deadlineMs) {
-    return flights
-      .map(classifyWithoutRoute)
-      .filter((flight): flight is FlightState => flight !== null);
+    return finalizeFilteredFlights(
+      flights.map(classifyWithoutRoute),
+      true,
+    );
   }
 
   const results = new Array<FlightState | null | undefined>(flights.length);
@@ -588,12 +611,13 @@ export const filterToSingaporeInboundOutbound = async (
     runAfterResponse(allWorkers);
   }
 
-  return flights
-    .map((flight, index) => {
+  return finalizeFilteredFlights(
+    flights.map((flight, index) => {
       const result = results[index];
       return result === undefined ? classifyWithoutRoute(flight) : result;
-    })
-    .filter((flight): flight is FlightState => flight !== null);
+    }),
+    !completed,
+  );
 };
 
 export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
@@ -626,14 +650,16 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         producerStartedAt + FLIGHT_PRODUCER_BUDGET_MS,
       );
 
+      const partial = isPartialFlightSnapshot(filtered);
       const sorted = filtered
         .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))
         .slice(0, 120);
+      if (partial) partialFlightSnapshots.add(sorted);
 
-      if (sorted.length > 0) {
+      if (sorted.length > 0 && !partial) {
         cache.set(FLIGHTS_FALLBACK_KEY, sorted);
-        return sorted;
       }
+      if (sorted.length > 0) return sorted;
 
       return (
         cache.peek<FlightState[]>(
@@ -642,5 +668,12 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         ) ?? []
       );
     },
-    { signal, staleWhileRevalidateMs: 5_000 },
+    {
+      signal,
+      staleWhileRevalidateMs: 5_000,
+      ttlForValue: (data) =>
+        isPartialFlightSnapshot(data)
+          ? FLIGHTS_PARTIAL_CACHE_TTL_MS
+          : FLIGHTS_CACHE_TTL_MS,
+    },
   );

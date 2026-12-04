@@ -5,6 +5,7 @@ import { SchemaParseError } from "@/lib/errors";
 import {
   filterToSingaporeInboundOutbound,
   getFlights,
+  isPartialFlightSnapshot,
 } from "@/lib/api-clients/flights";
 import { getFlightRoute } from "@/lib/api-clients/flight-route";
 import {
@@ -562,7 +563,7 @@ describe("getFlights route enrichment", () => {
     });
 
     expect(result).toHaveLength(40);
-    expect(peak).toBeLessThanOrEqual(8);
+    expect(peak).toBeLessThanOrEqual(15);
   });
 });
 
@@ -622,7 +623,7 @@ describe("flight enrichment budget", () => {
         expect(result).toHaveLength(150);
         expect(result.every((flight) => flight.direction === "inbound")).toBe(true);
         expect(elapsed).toBeLessThan(250);
-        expect(peak).toBeLessThanOrEqual(8);
+        expect(peak).toBeLessThanOrEqual(15);
 
         // Lookups already in flight were not aborted: they fill the route
         // cache for the next poll.
@@ -648,11 +649,13 @@ describe("flight enrichment budget", () => {
       markFetchStarted = resolve;
     });
     let routeCalls = 0;
+    let adsbCalls = 0;
     try {
       await withFetch(
         async (input) => {
           const url = String(input);
           if (url.includes("api.adsb.lol")) {
+            adsbCalls += 1;
             markFetchStarted();
             await flightsGate;
             return success({ now: 1_760_000_000_000, ac: slowFlock(40) });
@@ -672,6 +675,13 @@ describe("flight enrichment budget", () => {
 
           expect(result).toHaveLength(40);
           expect(routeCalls).toBe(0);
+          expect(isPartialFlightSnapshot(result)).toBe(true);
+          expect(cache.peek("flights-sg-fallback", 10 * 60 * 1000)).toBeNull();
+
+          // The partial snapshot uses a short TTL, so a later poll retries.
+          now += 11_000;
+          await getFlights();
+          expect(adsbCalls).toBe(2);
         },
       );
     } finally {

@@ -42,6 +42,60 @@ describe("shared feed cache headers", () => {
     expect(response.headers.get("X-RateLimit-Remaining")).toBeNull();
   });
 
+  test("a budget-truncated flights snapshot stays no-store", async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    let releaseFlights: () => void = () => {};
+    const flightsGate = new Promise<void>((resolve) => {
+      releaseFlights = resolve;
+    });
+    let markFetchStarted: () => void = () => {};
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+    try {
+      const response = await withFetch(
+        async (input) => {
+          if (String(input).includes("api.adsb.lol")) {
+            markFetchStarted();
+            await flightsGate;
+            return Response.json({
+              now: 1_760_000_000_000,
+              ac: [
+                {
+                  hex: "76f001",
+                  flight: "SIA001",
+                  lat: 1.2,
+                  lon: 103.9915,
+                  alt_baro: 10_000,
+                  gs: 400,
+                  track: 0,
+                  seen: 1,
+                },
+              ],
+            });
+          }
+          return new Response("not found", { status: 404 });
+        },
+        async () => {
+          const pending = getFlights(
+            new Request("https://example.test/api/flights"),
+          );
+          await fetchStarted;
+          now += 20_000;
+          releaseFlights();
+          return pending;
+        },
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   test("a partial weather snapshot stays no-store", async () => {
     const response = await withFetch(
       async (input) => {
