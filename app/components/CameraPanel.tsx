@@ -1,7 +1,8 @@
 import type { SourceStatus } from "@/app/hooks/use-dashboard-sources";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import TerminalPanel from "@/app/components/TerminalPanel";
+import { useFocusTrap } from "@/app/hooks/use-focus-trap";
 import {
   CAMERA_GROUP_LABEL,
   CAMERA_GROUP_ORDER,
@@ -10,8 +11,7 @@ import {
   pairCamerasWithIncidents,
   type CameraGroup,
 } from "@/lib/cameras";
-import { LazyFeature } from "@/app/components/lazy-feature";
-import { loadCameraModal } from "@/app/lazy-features";
+import { googleMapsUrl } from "@/lib/maps-links";
 import type { TrafficCamera, TrafficIncident } from "@/types";
 
 type CameraFilter = "all" | "incidents" | CameraGroup;
@@ -39,9 +39,38 @@ export default function CameraPanel({
   const [expanded, setExpanded] = useState<TrafficCamera | null>(null);
   const [filter, setFilter] = useState<CameraFilter>("all");
   const [showAll, setShowAll] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
   const closeModal = useCallback(() => {
     setExpanded(null);
   }, []);
+
+  // Focus the close button on open, trap Tab inside the dialog and restore
+  // focus to the camera thumbnail on close.
+  useFocusTrap(dialogRef, expanded !== null, {
+    initialFocusRef: closeButtonRef,
+  });
+
+  useEffect(() => {
+    if (!expanded) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Claim Escape so the radius-picking handler does not also cancel.
+      event.preventDefault();
+      closeModal();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [expanded, closeModal]);
 
   const incidentByCamera = useMemo(
     () => pairCamerasWithIncidents(cameras, incidents),
@@ -257,29 +286,75 @@ export default function CameraPanel({
       </TerminalPanel>
 
       {expanded ? (
-        <LazyFeature
-          load={loadCameraModal}
-          render={(CameraModal) => (
-            <CameraModal
-              camera={expanded}
-              incident={expandedIncident}
-              onClose={closeModal}
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-overlay p-3 sm:p-4"
+          onClick={() => closeModal()}
+          role="presentation"
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={expanded.location}
+            className="w-full max-w-4xl border border-line-strong bg-surface-raised p-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Image
+              src={expanded.ImageLink}
+              alt={expanded.location}
+              width={1280}
+              height={720}
+              className="max-h-[75vh] h-auto w-full object-contain"
+              unoptimized
             />
-          )}
-          fallback={(retry) => (
-            <div
-              role="status"
-              className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 border border-warning/50 bg-overlay px-3 py-2 text-xs text-warning"
-            >
-              Camera could not load.{" "}
-              <button type="button" onClick={retry} className="underline underline-offset-2">
-                Retry
+            {expandedIncident ? (
+              <div className="mt-2 border border-danger/50 bg-danger/8 px-2.5 py-1.5 font-mono text-[11px] text-danger">
+                <span className="uppercase tracking-[0.08em]">
+                  {expandedIncident.incident.type} ·{" "}
+                  {formatCameraDistance(expandedIncident.distanceM)} away:
+                </span>{" "}
+                <span className="text-ink">
+                  {expandedIncident.incident.message}
+                </span>
+              </div>
+            ) : null}
+            <div className="flex items-center justify-between p-2">
+              <div className="min-w-0">
+                <a
+                  href={
+                    googleMapsUrl({
+                      lat: expanded.Latitude,
+                      lng: expanded.Longitude,
+                    }) ?? undefined
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Open ${expanded.location} camera location in Google Maps`}
+                  title={`Open ${expanded.location} camera location in Google Maps`}
+                  className="block truncate text-sm text-info underline decoration-info/40 underline-offset-2 hover:decoration-info"
+                >
+                  {expanded.location}
+                  <span aria-hidden="true" className="ml-1 text-[10px]">
+                    ↗
+                  </span>
+                </a>
+                <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {CAMERA_GROUP_LABEL[cameraGroup(expanded.CameraID)]} · ID{" "}
+                  {expanded.CameraID}
+                </div>
+              </div>
+              <button
+                ref={closeButtonRef}
+                type="button"
+                className="action-button ml-3"
+                onClick={() => closeModal()}
+              >
+                Close [Esc]
               </button>
             </div>
-          )}
-        />
+          </div>
+        </div>
       ) : null}
-
     </>
   );
 }
