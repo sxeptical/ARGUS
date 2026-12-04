@@ -80,7 +80,22 @@ export interface WeatherData {
   forecast: string;
   rainOutlook: RainOutlook;
   lastUpdated: string;
+  /**
+   * Feeds that failed in this snapshot. Omitted when every feed succeeded, so
+   * existing consumers keep the complete shape.
+   */
+  missingFeeds?: WeatherFeed[];
 }
+
+export type WeatherFeed =
+  | "forecast"
+  | "psi"
+  | "temperature"
+  | "humidity"
+  | "uv"
+  | "pm25"
+  | "fourDay"
+  | "twentyFourHour";
 
 /** A place NEA expects rain, in NEA's own words ("Thundery Showers"). */
 export interface RainForecast {
