@@ -744,3 +744,45 @@ describe("getTravelTimes shared cache", () => {
     expect(result[0].expressway).toBe("BKE");
   });
 });
+
+describe("normalizeTrafficIncidents identity", () => {
+  const incident = (overrides: Record<string, unknown> = {}) => ({
+    Type: "Accident",
+    Latitude: 1.3521,
+    Longitude: 103.8198,
+    Message: "Crash on CTE",
+    ...overrides,
+  });
+
+  test("keeps the id stable when the message is reworded", () => {
+    const [before] = normalizeTrafficIncidents([incident()]);
+    const [after] = normalizeTrafficIncidents([
+      incident({ Message: "Accident along CTE, lane 1" }),
+    ]);
+    expect(after.id).toBe(before.id);
+  });
+
+  test("keeps the id stable across small coordinate jitter", () => {
+    const [before] = normalizeTrafficIncidents([incident()]);
+    const [after] = normalizeTrafficIncidents([
+      incident({ Latitude: 1.35215, Longitude: 103.81985 }),
+    ]);
+    expect(after.id).toBe(before.id);
+  });
+
+  test("keeps simultaneous incidents separate with unique ids and no lost rows", () => {
+    const rows = normalizeTrafficIncidents([
+      incident({ Message: "Crash on CTE" }),
+      incident({ Message: "Second crash at the same gantry" }),
+      incident({ Type: "Roadwork", Message: "Lane closure" }),
+      incident({
+        Latitude: 1.36,
+        Longitude: 103.83,
+        Message: "Crash further away",
+      }),
+    ]);
+
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+  });
+});

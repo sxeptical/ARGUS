@@ -264,12 +264,31 @@ export const getTrafficIncidents = (
     { signal },
   );
 
-export const normalizeTrafficIncidents = (rows: ReadonlyArray<RawTrafficIncident>): TrafficIncident[] =>
-  rows.flatMap((incident) => {
+/**
+ * LTA incidents carry no stable public ID, only type, coordinates, and free
+ * text. Derive the ID from the fields that define the event (type plus a
+ * ~110 m coordinate cell), not the message: rewording an incident keeps its
+ * ID and does not re-trigger alerts, and tiny GPS jitter stays in the cell.
+ * Two simultaneous incidents in the same cell would otherwise collide, so
+ * each duplicate gets a deterministic occurrence suffix and every row is
+ * kept. Input order is the only tie-breaker available; if upstream reorders
+ * same-cell duplicates their IDs can swap, which is preferable to merging
+ * them or dropping rows.
+ */
+const INCIDENT_COORD_DECIMALS = 3;
+
+export const normalizeTrafficIncidents = (rows: ReadonlyArray<RawTrafficIncident>): TrafficIncident[] => {
+  const occurrences = new Map<string, number>();
+  return rows.flatMap((incident) => {
         if (!Number.isFinite(incident.Latitude) || !Number.isFinite(incident.Longitude)) return [];
-        const id = createHash("sha256").update(`${incident.Message}|${incident.Latitude}|${incident.Longitude}`).digest("hex").slice(0, 16);
+        const type = incident.Type.trim().toUpperCase();
+        const base = `${type}|${incident.Latitude.toFixed(INCIDENT_COORD_DECIMALS)}|${incident.Longitude.toFixed(INCIDENT_COORD_DECIMALS)}`;
+        const occurrence = occurrences.get(base) ?? 0;
+        occurrences.set(base, occurrence + 1);
+        const id = createHash("sha256").update(`${base}|${occurrence}`).digest("hex").slice(0, 16);
         return [{ id, type: incident.Type, lat: incident.Latitude, lng: incident.Longitude, message: incident.Message }];
       });
+};
 
 const TRAIN_ALERTS_CACHE_TTL_MS = 60 * 1000;
 
