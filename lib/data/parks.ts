@@ -14,6 +14,7 @@
  */
 import { areaHectares, buildParkSearchResults, formatParkName, parkLabelPoint } from "@/lib/parks";
 import { featuresTouchingRadius, type GeoFilter } from "@/lib/geo-filter";
+import { verifyDataHash, versionedUrl } from "@/lib/data-version";
 import type { MapSearchResult, ParksGeoJson } from "@/types";
 
 export type ParksLoadStatus = "idle" | "loading" | "ready" | "error";
@@ -120,13 +121,14 @@ export function loadParksData(): Promise<ParksData> {
   if (snapshot.status === "ready" && snapshot.data) return Promise.resolve(snapshot.data);
   if (inflight) return inflight;
   publish({ status: "loading", data: snapshot.data, error: null });
-  inflight = fetch("/parks-geometry.json")
+  inflight = fetch(versionedUrl("/parks-geometry.json", "parks"))
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
+      return response.text();
     })
-    .then((raw) => {
-      const data = buildParksData(raw);
+    .then(async (text) => {
+      await verifyDataHash(text, "parks");
+      const data = buildParksData(JSON.parse(text));
       publish({ status: "ready", data, error: null });
       return data;
     })

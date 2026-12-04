@@ -58,6 +58,15 @@ describe("generated amenity index", () => {
     for (const type of AMENITY_INDEX_ORDER) {
       expect(AMENITY_TOTAL_COUNTS[type]).toBe(places[type].length);
       expect(AMENITY_COUNT_ROWS[type]).toHaveLength(places[type].length);
+      const amenity = AMENITY_LAYER_BY_TYPE.get(type)!;
+      const expected = places[type].map((place): [number, number, number] => [
+        place.lat as number,
+        place.lng as number,
+        amenity.filter
+          ? amenity.filter.options.indexOf(amenity.filter.of(place as unknown as AmenityPlace))
+          : -1,
+      ]);
+      expect(AMENITY_COUNT_ROWS[type]).toEqual(expected);
     }
   });
 

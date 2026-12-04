@@ -4,6 +4,7 @@
  * the parks layer instead of the initial JavaScript graph.
  */
 import { isPhotoList } from "@/lib/bundle-validation";
+import { verifyDataHash, versionedUrl } from "@/lib/data-version";
 import type { PlacePhoto } from "@/types";
 
 export type ParkPhotosStatus = "idle" | "loading" | "ready" | "error";
@@ -40,12 +41,14 @@ export function loadParkPhotos(): Promise<ReadonlyMap<string, PlacePhoto[]>> {
   if (snapshot.status === "ready" && snapshot.photos) return Promise.resolve(snapshot.photos);
   if (inflight) return inflight;
   publish({ status: "loading", photos: snapshot.photos, error: null });
-  inflight = fetch("/park-photos.json")
+  inflight = fetch(versionedUrl("/park-photos.json", "parkPhotos"))
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
+      return response.text();
     })
-    .then((raw) => {
+    .then(async (text) => {
+      await verifyDataHash(text, "parkPhotos");
+      const raw = JSON.parse(text) as unknown;
       if (!validateParkPhotos(raw)) throw new Error("Invalid park photo bundle");
       const photos = new Map(Object.entries(raw)) as ReadonlyMap<string, PlacePhoto[]>;
       publish({ status: "ready", photos, error: null });

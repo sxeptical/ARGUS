@@ -19,6 +19,7 @@
  * The generated module is committed; deployment needs no extra step.
  */
 import { mkdir, readFile } from "node:fs/promises";
+import { writeDataHashes } from "./generate-data-hashes.mjs";
 import {
   AMENITY_COINCIDENCE_THRESHOLD_M,
   AMENITY_COLLISION_RADIUS_M,
@@ -134,6 +135,7 @@ export const AMENITY_DISPLAY_COORDS: ReadonlyArray<readonly [string, number, num
 
 await mkdir("lib/generated", { recursive: true });
 await Bun.write("lib/generated/amenity-index.ts", output);
+await writeDataHashes();
 console.log(
   `Amenity index: ${Object.values(totalCounts).reduce((sum, count) => sum + count, 0)} places, ` +
     `${groups.length} collision groups, ${displayCoords.length} display offsets, ${output.length} bytes`,

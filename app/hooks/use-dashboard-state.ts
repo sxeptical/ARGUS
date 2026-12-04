@@ -65,7 +65,8 @@ export type SensorRow = {
   readonly key: SensorKey;
   readonly label: string;
   readonly note: string;
-  readonly value: number;
+  /** Number when known; "…" while loading and "—" when unavailable. */
+  readonly value: number | string;
   readonly tone: string;
   /** Background tone class for the layer dot in the mobile drawer. */
   readonly dot: string;
@@ -97,6 +98,7 @@ export function useDashboardState() {
     [sensorVisibility],
   );
   const amenityData = useAmenityData(enabledAmenityTypes);
+  const amenityVersion = amenityData.version;
   // Also declared before the sources: browser alerts need background polling.
   const [notificationPrefs, setNotificationPrefs] = usePersistentState(
     NOTIFICATION_PREFS_KEY,
@@ -213,13 +215,16 @@ export function useDashboardState() {
       ]),
     [data.trafficSpeeds, geoFilter],
   );
-  const parkCount = useMemo(
-    // Before the geometry loads, the generated total is the count for every
-    // park area. Once loaded, the radius filter (if any) applies as before.
-    () => parks.data
-      ? countParkAreas(parks.data, geoFilter)
-      : PARK_AREA_COUNT,
-    [geoFilter, parks.data],
+  const parkCount: number | string = useMemo(
+    () => {
+      if (parks.data) return countParkAreas(parks.data, geoFilter);
+      // With a radius active the island-wide total is not a useful answer:
+      // show loading/unknown until the geometry arrives, and let the banner
+      // below carry the failure state.
+      if (geoFilter) return parks.status === "error" ? "—" : "…";
+      return PARK_AREA_COUNT;
+    },
+    [geoFilter, parks.data, parks.status],
   );
   const carparks = useMemo(
     () => withinRadius(data.carparks, geoFilter, (c) => [c.lng, c.lat]),
@@ -325,19 +330,20 @@ export function useDashboardState() {
     },
     [selectAmenity, setAmenityFilters, setSensorVisibility],
   );
-  const selectedAmenity = useMemo(
-    () =>
-      selectedAmenityId
-        ? findAmenity(selectedAmenityId.type, selectedAmenityId.id)
-        : null,
-    [selectedAmenityId],
-  );
+  const selectedAmenity = useMemo(() => {
+    // Re-read the store when any amenity layer finishes loading.
+    void amenityVersion;
+    return selectedAmenityId
+      ? findAmenity(selectedAmenityId.type, selectedAmenityId.id)
+      : null;
+  }, [selectedAmenityId, amenityVersion]);
   // The other markers ringed with the selection that the map is drawing:
   // layer on, sub-filter option on and inside the radius.
-  const coLocatedWithSelection = useMemo(
-    () =>
-      selectedAmenityId
-        ? coLocatedAmenities(
+  const coLocatedWithSelection = useMemo(() => {
+    // Group members may arrive after the selection; reload them on a version bump.
+    void amenityVersion;
+    return selectedAmenityId
+      ? coLocatedAmenities(
             selectedAmenityId.type,
             selectedAmenityId.id,
             (amenity, place) =>
@@ -345,9 +351,8 @@ export function useDashboardState() {
               passesSubFilter(amenity, amenityFilters, place) &&
               withinRadius([place], geoFilter, (p) => [p.lng, p.lat]).length > 0,
           )
-        : [],
-    [selectedAmenityId, sensorVisibility, amenityFilters, geoFilter],
-  );
+        : [];
+  }, [selectedAmenityId, sensorVisibility, amenityFilters, geoFilter, amenityVersion]);
   const flightSummary = useMemo(
     () => summarizeFlights(flights),
     [flights],
@@ -366,7 +371,7 @@ export function useDashboardState() {
 
   // Exhaustive by design: a new registry layer without a count here is a
   // type error, not a silently empty panel.
-  const layerCounts = useMemo<Record<SensorKey, number>>(
+  const layerCounts = useMemo<Record<SensorKey, number | string>>(
     () => ({
       flights: flights.length,
       cameras: cameras.length,

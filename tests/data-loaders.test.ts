@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { getAmenitySnapshot, loadAmenityPlaces, retryAmenityPlaces } from "@/lib/amenity-data";
 import {
   getForecastGeometrySnapshot,
@@ -17,48 +18,11 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function jsonResponse(value: unknown): Response {
-  return new Response(JSON.stringify(value), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
-}
-
-const parksFixture = {
-  type: "FeatureCollection",
-  features: [
-    {
-      type: "Feature",
-      properties: { kind: "park", name: "TEST PK" },
-      geometry: {
-        type: "Polygon",
-        coordinates: [
-          [
-            [103.8, 1.3],
-            [103.81, 1.3],
-            [103.81, 1.31],
-            [103.8, 1.3],
-          ],
-        ],
-      },
-    },
-  ],
-};
-
-const gymsFixture = [
-  {
-    id: "gym-1",
-    name: "Test Gym",
-    brand: "Independent",
-    category: "gym",
-    address: "1 Test Road",
-    lat: 1.3,
-    lng: 103.8,
-    openingHours: null,
-    website: null,
-    source: "osm",
-  },
-];
+const textOf = (path: string) => readFileSync(path, "utf8");
+const parksText = textOf("public/parks-geometry.json");
+const gymsText = textOf("public/gyms.json");
+const photosText = textOf("public/park-photos.json");
+const forecastText = textOf("public/forecast-areas-geometry.json");
 
 describe("parks loader", () => {
   test("does not cache a rejected promise and retries successfully", async () => {
@@ -66,7 +30,7 @@ describe("parks loader", () => {
     globalThis.fetch = (async () => {
       calls += 1;
       if (calls === 1) return new Response("nope", { status: 503 });
-      return jsonResponse(parksFixture);
+      return new Response(parksText, { status: 200 });
     }) as unknown as typeof fetch;
 
     await expect(loadParksData()).rejects.toThrow("HTTP 503");
@@ -75,9 +39,8 @@ describe("parks loader", () => {
 
     const data = await retryParksData();
     expect(getParksSnapshot().status).toBe("ready");
-    expect(data.geojson.features).toHaveLength(1);
-    expect(data.geojson.features[0].properties.name).toBe("Test Park");
-    expect(data.searchResults).toHaveLength(1);
+    expect(data.geojson.features.length).toBeGreaterThan(100);
+    expect(data.searchResults.length).toBeGreaterThan(100);
 
     // A second load is served from the module cache.
     await loadParksData();
@@ -91,7 +54,7 @@ describe("amenity loader", () => {
     globalThis.fetch = (async () => {
       calls += 1;
       if (calls === 1) throw new Error("network down");
-      return jsonResponse(gymsFixture);
+      return new Response(gymsText, { status: 200 });
     }) as unknown as typeof fetch;
 
     await expect(loadAmenityPlaces("gym")).rejects.toThrow("network down");
@@ -99,7 +62,7 @@ describe("amenity loader", () => {
 
     const places = await retryAmenityPlaces("gym");
     expect(getAmenitySnapshot().statuses.gym).toBe("ready");
-    expect(places.map((place) => place.id)).toEqual(["gym-1"]);
+    expect(places.length).toBeGreaterThan(100);
     expect(getAmenitySnapshot().errors.gym).toBeUndefined();
 
     await loadAmenityPlaces("gym");
@@ -113,23 +76,13 @@ describe("park photos loader", () => {
     globalThis.fetch = (async () => {
       calls += 1;
       if (calls === 1) return new Response("nope", { status: 500 });
-      return jsonResponse({
-        "Test Park": [
-          {
-            thumb: "https://upload.wikimedia.org/wikipedia/commons/thumb/a.jpg",
-            page: null,
-            author: "Photographer",
-            license: "CC0",
-            source: "commons",
-          },
-        ],
-      });
+      return new Response(photosText, { status: 200 });
     }) as unknown as typeof fetch;
 
     await expect(loadParkPhotos()).rejects.toThrow("HTTP 500");
     expect(getParkPhotosSnapshot().status).toBe("error");
     const photos = await retryParkPhotos();
-    expect(photos.get("Test Park")).toHaveLength(1);
+    expect(photos.size).toBeGreaterThan(10);
     await loadParkPhotos();
     expect(calls).toBe(2);
   });
@@ -141,32 +94,13 @@ describe("forecast geometry loader", () => {
     globalThis.fetch = (async () => {
       calls += 1;
       if (calls === 1) throw new Error("offline");
-      return jsonResponse({
-        type: "FeatureCollection",
-        features: [
-          {
-            type: "Feature",
-            properties: { name: "Test Area" },
-            geometry: {
-              type: "Polygon",
-              coordinates: [
-                [
-                  [103.8, 1.3],
-                  [103.81, 1.3],
-                  [103.81, 1.31],
-                  [103.8, 1.3],
-                ],
-              ],
-            },
-          },
-        ],
-      });
+      return new Response(forecastText, { status: 200 });
     }) as unknown as typeof fetch;
 
     await expect(loadForecastAreaGeometry()).rejects.toThrow("offline");
     expect(getForecastGeometrySnapshot().status).toBe("error");
     const map = await retryForecastAreaGeometry();
-    expect(map.get("test area")?.type).toBe("Polygon");
+    expect(map.size).toBe(47);
     await loadForecastAreaGeometry();
     expect(calls).toBe(2);
   });

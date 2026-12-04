@@ -363,7 +363,22 @@ function FlightFocus({
   const { data: route, isLoading: routeLoading } = useSWR<FlightRouteInfo | null>(
     callsignKey,
     apiFetch,
-    { revalidateOnFocus: false, dedupingInterval: 60_000 },
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
+      // A flight-route lookup is advisory. Provider failures (502/504) and
+      // rate limits (429) should not poll forever while the dialog is open.
+      errorRetryCount: 2,
+      errorRetryInterval: 5_000,
+      onErrorRetry: (error, _key, _config, revalidate, { retryCount }) => {
+        if (retryCount > 2) return;
+        const rateLimited = /\b429\b|rate.?limit/i.test(error.message);
+        window.setTimeout(
+          () => revalidate({ retryCount }),
+          rateLimited ? 30_000 : 5_000,
+        );
+      },
+    },
   );
 
   const categoryLabel = describeAircraftCategory(flight.category);

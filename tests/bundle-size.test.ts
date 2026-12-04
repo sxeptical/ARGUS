@@ -17,6 +17,9 @@ function bytesOf(dir: string, extensions: ReadonlyArray<string>): number {
 }
 
 describe("bundle size guard", () => {
+  const required = process.env.BUNDLE_SIZE_REQUIRED === "1";
+  const buildAvailable = existsSync(".next/BUILD_ID");
+
   test("amenity and parks bundles are not statically imported", () => {
     const offenders = walk("lib")
       .filter((file) => file.endsWith(".ts"))
@@ -27,7 +30,12 @@ describe("bundle size guard", () => {
     expect(offenders).toEqual([]);
   });
 
-  test.skipIf(!existsSync(".next/BUILD_ID"))("production client output stays within budget", () => {
+  // Plain local `bun test` before a build may skip. CI and `bun run verify`
+  // set BUNDLE_SIZE_REQUIRED=1 after a fresh build, and then a missing build
+  // is a failure rather than a skip.
+  test.skipIf(!required && !buildAvailable)("production client output stays within budget", () => {
+    expect(existsSync(".next/BUILD_ID")).toBe(true);
+    expect(existsSync(".next/diagnostics/route-bundle-stats.json")).toBe(true);
     const routeStats = JSON.parse(
       readFileSync(".next/diagnostics/route-bundle-stats.json", "utf8"),
     ) as Array<{ route: string; firstLoadUncompressedJsBytes: number }>;

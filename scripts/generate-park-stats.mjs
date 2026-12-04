@@ -8,6 +8,7 @@
  * The module is committed so a production build needs no extra step.
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { writeDataHashes } from "./generate-data-hashes.mjs";
 
 const data = JSON.parse(await readFile("public/parks-geometry.json", "utf8"));
 if (data?.type !== "FeatureCollection" || !Array.isArray(data.features)) {
@@ -30,6 +31,7 @@ export const PARK_FEATURE_COUNTS = ${JSON.stringify(counts)} as const;
 
 await mkdir("lib/generated", { recursive: true });
 await writeFile("lib/generated/park-stats.ts", output);
+await writeDataHashes();
 console.log(
   `Park stats: ${counts.park} park areas, ${counts.park + counts.pcn + counts.trail} features`,
 );

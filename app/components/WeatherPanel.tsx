@@ -629,12 +629,7 @@ function summarizeRainRow(
     );
     tone = lightning.groundStrikes > 0 ? "danger" : "warning";
   }
-  if (parts.length > 0) {
-    return { text: parts.join(" · "), tone };
-  }
-  // A null rain feed is not "Dry": the gauges did not report, so current
-  // conditions are unknown even if the 2-hour outlook is available.
-  if (!rain) return { text: "Unavailable", tone: "muted" };
+
   const next = outlook.nextTwoHours;
   if (next) {
     const scopedNext = geoFilter
@@ -643,16 +638,44 @@ function summarizeRainRow(
         )
       : next.rain;
     if (scopedNext.length > 0) {
-      return {
-        text: geoFilter
+      parts.push(
+        geoFilter
           ? `2h · ${plural(scopedNext.length, "area")}`
           : `2h · ${scopedNext.length}/${next.areaCount} areas`,
-        tone: scopedNext.some((entry) => isThunderyForecast(entry.forecast)) ? "warning" : "muted",
-      };
+      );
+      if (scopedNext.some((entry) => isThunderyForecast(entry.forecast))) {
+        tone = "warning";
+      }
     }
-    return { text: "Dry", tone: "muted" };
   }
-  return { text: "Dry", tone: "muted" };
+
+  const missing = [
+    ...(rain ? [] : ["rain"]),
+    ...(lightning ? [] : ["lightning"]),
+    ...(next ? [] : ["2h"]),
+  ];
+  const missingNote = missing.length > 0 ? `${missing.join(" & ")} unavailable` : null;
+
+  if (parts.length > 0) {
+    return {
+      text: missingNote ? `${parts.join(" · ")} · ${missingNote}` : parts.join(" · "),
+      tone,
+    };
+  }
+  if (!rain && !lightning) return { text: "Unavailable", tone: "muted" };
+  if (!rain) {
+    // Lightning is present but has no active areas; do not call the missing
+    // rain feed dry or clear.
+    return {
+      text: missingNote ? `No lightning · ${missingNote}` : "No lightning",
+      tone: "muted",
+    };
+  }
+  // Rain is present and dry; mention any missing feeds rather than a bare Dry.
+  return {
+    text: missingNote ? `Dry · ${missingNote}` : "Dry",
+    tone: "muted",
+  };
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -919,7 +942,7 @@ function RainLightningDetail({
   dots: ReadonlyArray<MinimapAreaDot>;
   activeCount: number;
   inRadiusCount: number;
-  available: boolean;
+  available: { readonly rain: boolean; readonly lightning: boolean; readonly outlook: boolean };
   pinned: boolean;
   onTogglePin: () => void;
   onFocusLocation?: (target: { lat: number; lng: number; zoom: number }) => void;
@@ -983,19 +1006,43 @@ function RainLightningDetail({
         : `<${LIGHTNING_NEAR_M / 1000} km`;
 
   const next = outlook.nextTwoHours;
-  const mapSummary = !available
-    ? "Unavailable"
-    : geoFilter
-      ? activeCount > 0
-        ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
-        : `Clear · ${formatRadius(geoFilter.radiusM)}`
-      : rainWindow === "now"
-        ? activeCount > 0
-          ? `${plural(activeCount, "active area")}`
-          : "All clear"
-        : next!.rain.length === 0
-          ? "Dry"
-          : `${next!.rain.length}/${next!.areaCount} areas`;
+  const missingCurrent = [
+    ...(available.rain ? [] : ["rain"]),
+    ...(available.lightning ? [] : ["lightning"]),
+  ];
+  let mapSummary: string;
+  if (rainWindow === "2h") {
+    mapSummary = !available.outlook
+      ? "Unavailable"
+      : activeCount > 0
+        ? geoFilter
+          ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
+          : `${plural(activeCount, "active area")}`
+        : geoFilter
+          ? `Dry · ${formatRadius(geoFilter.radiusM)}`
+          : "Dry";
+  } else if (!available.rain && !available.lightning) {
+    mapSummary = "Unavailable";
+  } else {
+    const base =
+      activeCount > 0
+        ? geoFilter
+          ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
+          : `${plural(activeCount, "active area")}`
+        : geoFilter
+          ? "No areas in radius"
+          : available.rain
+            ? "No rain"
+            : "No lightning";
+    mapSummary =
+      missingCurrent.length > 0
+        ? `${base} · ${missingCurrent.join(" & ")} unavailable`
+        : activeCount > 0
+          ? base
+          : geoFilter
+            ? `Clear · ${formatRadius(geoFilter.radiusM)}`
+            : "All clear";
+  }
 
   const windowRangeTitle =
     rainWindow === "2h" && next?.validFrom && next.validTo

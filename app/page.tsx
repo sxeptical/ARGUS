@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import BusPanel from "@/app/components/BusPanel";
+import Map from "@/app/components/Map";
 import CameraPanel from "@/app/components/CameraPanel";
 import FeedbackWidget from "@/app/components/FeedbackWidget";
 import { EMPTY_MRT_ROUTE_SEGMENTS, type MapSearchTarget } from "@/app/components/map-types";
-import MapSearch, { isTypingTarget } from "@/app/components/MapSearch";
+import MapSearch from "@/app/components/MapSearch";
 import MrtRoutePanel from "@/app/components/MrtRoutePanel";
 import NewsPanel from "@/app/components/NewsPanel";
 import NotificationToasts from "@/app/components/NotificationToasts";
@@ -30,7 +30,8 @@ import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
 import { useHydrated } from "@/app/hooks/use-hydrated";
 import { useNotifications } from "@/app/hooks/use-notifications";
 import { useTheme } from "@/app/hooks/use-theme";
-import { AMENITY_LAYER_BY_TYPE, buildAmenitySearchResults } from "@/lib/amenity-layers";
+import { isTypingTarget } from "@/lib/keyboard";
+import { AMENITY_LAYER_BY_TYPE, AMENITY_LAYERS, buildAmenitySearchResults } from "@/lib/amenity-layers";
 import { findNearestCamera } from "@/lib/cameras";
 import { formatRadius, withinRadius } from "@/lib/geo-filter";
 import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESULTS } from "@/lib/map-search";
@@ -47,14 +48,6 @@ import {
 import type { AirQualityOverlay, AmenityType, RainOverlay } from "@/types";
 
 type MobileTab = "transit" | "signals" | "cameras" | "tools";
-
-// MapLibre is the largest dependency and only runs in the browser; keep it out
-// of the server render and the initial route graph. The fallback matches the
-// map container's size exactly, so the surrounding layout does not shift.
-const Map = dynamic(() => import("@/app/components/Map"), {
-  ssr: false,
-  loading: () => <div className="h-full w-full" aria-hidden="true" />,
-});
 
 export default function Home() {
   const {
@@ -86,6 +79,7 @@ export default function Home() {
     amenityFilters,
     amenityVersion,
     amenityErrors,
+    amenityStatuses,
     retryAmenity,
     incidents,
     trafficSpeeds,
@@ -157,6 +151,20 @@ export default function Home() {
     return [...buildAmenitySearchResults(), ...(parks?.searchResults ?? [])];
   }, [amenityVersion, parks]);
 
+  // Search only contains loaded layers. While a visible one is still arriving
+  // (or failed), tell the user instead of claiming there are no matches.
+  const searchDataStatus = useMemo<"loading" | "error" | null>(() => {
+    const statuses = AMENITY_LAYERS.filter(
+      (amenity) => sensorVisibility[amenity.layer],
+    ).map((amenity) => amenityStatuses[amenity.type]);
+    if (sensorVisibility.parks) statuses.push(parksStatus);
+    if (statuses.some((status) => status === "idle" || status === "loading")) {
+      return "loading";
+    }
+    if (statuses.some((status) => status === "error")) return "error";
+    return null;
+  }, [amenityStatuses, parksStatus, sensorVisibility]);
+
   const signalDigest = useMemo(
     () => buildSignalDigest({ trainAlerts, incidents, weather, weatherAlerts }),
     [trainAlerts, incidents, weather, weatherAlerts],
@@ -211,10 +219,6 @@ export default function Home() {
   const cameraRef = useRef<MapCameraView>(DEFAULT_MAP_CAMERA);
   const urlHydratedRef = useRef(false);
   const [theme, toggleTheme] = useTheme();
-  // useTheme's server snapshot is always dark (to keep hydration honest), so
-  // a stored light theme updates one tick after hydration. Wait for that tick
-  // before mounting MapLibre, otherwise the map mounts dark and immediately
-  // remounts light, creating two map instances and two workers.
   const mapReady = useHydrated();
 
   const handleCameraChange = useCallback((camera: MapCameraView) => {
@@ -457,7 +461,8 @@ export default function Home() {
         </div>
       ) : null}
 
-      {sensorVisibility.parks && (parksStatus === "error" || parkPhotosStatus === "error") ? (
+      {(sensorVisibility.parks || geoFilter !== null) &&
+      (parksStatus === "error" || parkPhotosStatus === "error") ? (
         <div
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
@@ -579,6 +584,7 @@ export default function Home() {
             <MapSearch
               results={mapSearchResults}
               scope={searchScope}
+              dataStatus={searchDataStatus}
               onSelect={(result) => {
                 setSearchTarget({
                   lat: result.lat,

@@ -20,6 +20,7 @@ import { validateLibrariesBundle } from "@/lib/data/libraries";
 import { validatePharmaciesBundle } from "@/lib/data/pharmacies";
 import { validateSchoolsBundle } from "@/lib/data/schools";
 import { validateSupermarketsBundle } from "@/lib/data/supermarkets";
+import { verifyDataHash, versionedUrl, type DataAsset } from "@/lib/data-version";
 import type { AmenitiesBundle, AmenityType } from "@/types";
 
 /** The fields every amenity layer shares; layer-specific records extend it. */
@@ -48,29 +49,37 @@ export type AmenitySnapshot = {
   readonly errors: Readonly<Partial<Record<AmenityType, string>>>;
 };
 
-const AMENITY_PATHS = {
-  mall: ["/amenities.json"],
-  hawker: ["/amenities.json", "/hawker-closures.json"],
-  gym: ["/gyms.json"],
-  "community-club": ["/community-clubs.json"],
-  pharmacy: ["/pharmacies.json"],
-  hotel: ["/hotels.json"],
-  heritage: ["/heritage.json"],
-  library: ["/libraries.json"],
-  supermarket: ["/supermarkets.json"],
-  school: ["/schools.json"],
-  healthcare: ["/healthcare.json"],
-} as const satisfies Record<AmenityType, ReadonlyArray<string>>;
+const AMENITY_SOURCES = {
+  mall: [{ path: "/amenities.json", asset: "amenities" }],
+  hawker: [
+    { path: "/amenities.json", asset: "amenities" },
+    { path: "/hawker-closures.json", asset: "hawkerClosures" },
+  ],
+  gym: [{ path: "/gyms.json", asset: "gyms" }],
+  "community-club": [{ path: "/community-clubs.json", asset: "communityClubs" }],
+  pharmacy: [{ path: "/pharmacies.json", asset: "pharmacies" }],
+  hotel: [{ path: "/hotels.json", asset: "hotels" }],
+  heritage: [{ path: "/heritage.json", asset: "heritage" }],
+  library: [{ path: "/libraries.json", asset: "libraries" }],
+  supermarket: [{ path: "/supermarkets.json", asset: "supermarkets" }],
+  school: [{ path: "/schools.json", asset: "schools" }],
+  healthcare: [{ path: "/healthcare.json", asset: "healthcare" }],
+} as const satisfies Record<AmenityType, ReadonlyArray<{ path: string; asset: DataAsset }>>;
 
 const jsonCache = new Map<string, Promise<unknown>>();
 
-function fetchJson(url: string): Promise<unknown> {
+function fetchJson(source: { readonly path: string; readonly asset: DataAsset }): Promise<unknown> {
+  const url = versionedUrl(source.path, source.asset);
   const cached = jsonCache.get(url);
   if (cached) return cached;
   const promise = fetch(url)
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
+      return response.text();
+    })
+    .then(async (text) => {
+      await verifyDataHash(text, source.asset);
+      return JSON.parse(text) as unknown;
     })
     .catch((error: unknown) => {
       jsonCache.delete(url);
@@ -152,25 +161,26 @@ export function loadAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<Amen
   const running = inflight.get(type);
   if (running) return running;
 
-  const urls: ReadonlyArray<string> = AMENITY_PATHS[type];
+  const sources = AMENITY_SOURCES[type];
+  const urls = sources.map((source) => versionedUrl(source.path, source.asset));
   states[type] = { ...current, status: "loading", error: null };
   publish();
 
   const promise = (async () => {
     try {
       if (type === "mall") {
-        const bundle = await fetchJson(urls[0]);
+        const bundle = await fetchJson(sources[0]!);
         if (!validateAmenitiesBundle(bundle)) throw new Error("invalid bundle");
         return bundle.malls as ReadonlyArray<AmenityPlace>;
       }
       if (type === "hawker") {
-        const [bundle, closures] = await Promise.all([fetchJson(urls[0]), fetchJson(urls[1])]);
+        const [bundle, closures] = await Promise.all([fetchJson(sources[0]!), fetchJson(sources[1]!)]);
         if (!validateAmenitiesBundle(bundle)) throw new Error("invalid bundle");
         if (!validateHawkerClosuresBundle(closures)) throw new Error("invalid closures");
         const parsed = parseHawkerClosures(closures);
         return withHawkerClosures(bundle as AmenitiesBundle, parsed) as ReadonlyArray<AmenityPlace>;
       }
-      const raw = await fetchJson(urls[0]);
+      const raw = await fetchJson(sources[0]!);
       const read = (() => {
         switch (type) {
           case "gym":

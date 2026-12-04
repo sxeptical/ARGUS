@@ -8,7 +8,7 @@ import {
   type BusRouteUiState,
 } from "@/app/hooks/use-bus-route";
 import { apiFetch } from "@/lib/api-fetch";
-import { busHistoryKey, sameServiceNo } from "@/lib/bus-service";
+import { busHistoryKey, normalizeBusHistoryKeys, sameServiceNo } from "@/lib/bus-service";
 import { googleMapsUrl } from "@/lib/maps-links";
 import {
   mergePointStores,
@@ -178,9 +178,11 @@ export default function BusPanel({
       }
 
       // Preserve history recorded before storage hydration completes.
-      const persisted = readPointStore(
-        BUS_ARRIVAL_HISTORY_STORAGE_KEY,
-        isBusArrivalHistoryPoint,
+      const persisted = normalizeBusHistoryKeys(
+        readPointStore(
+          BUS_ARRIVAL_HISTORY_STORAGE_KEY,
+          isBusArrivalHistoryPoint,
+        ),
       );
       const next = appendBusArrivalHistory(
         mergePointStores(persisted, previous),
@@ -218,9 +220,11 @@ export default function BusPanel({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const persisted = readPointStore(
-        BUS_ARRIVAL_HISTORY_STORAGE_KEY,
-        isBusArrivalHistoryPoint,
+      const persisted = normalizeBusHistoryKeys(
+        readPointStore(
+          BUS_ARRIVAL_HISTORY_STORAGE_KEY,
+          isBusArrivalHistoryPoint,
+        ),
       );
       const merged = mergePointStores(persisted, arrivalHistoryRef.current);
       if (merged === arrivalHistoryRef.current) return;

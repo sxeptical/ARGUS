@@ -9,6 +9,7 @@ import {
   type BrowserPermission,
   type NotificationPrefs,
 } from "@/lib/notifications";
+import { isTypingTarget } from "@/lib/keyboard";
 import type { SignalRow } from "@/lib/signals";
 
 const BUTTON_CLASS =
@@ -149,6 +150,7 @@ export function NotificationBell({
         return;
       }
       // Keep the map-focus shortcut from acting behind this non-modal popover.
+      if (isTypingTarget(event.target)) return;
       if (
         event.key.toLowerCase() === "f" &&
         !event.altKey &&

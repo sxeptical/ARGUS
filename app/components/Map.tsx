@@ -61,6 +61,7 @@ import { getForecastAreaGeometryMap } from "@/lib/data/forecast-areas-geometry";
 import { describeParkFeature, PARK_KIND_TITLE } from "@/lib/parks";
 import { photosForPark } from "@/lib/park-photos";
 import { LAYER_BY_KEY, type SensorKey } from "@/lib/layers";
+import { mapStyleUrl } from "@/lib/map-style";
 import { DEFAULT_MAP_CAMERA, type MapCameraView } from "@/lib/view-link";
 import type { Theme } from "@/lib/theme";
 import { heatStressAdvisory } from "@/lib/environment";
@@ -181,10 +182,7 @@ const getMapColors = (theme: Theme): MapColors =>
   theme === "light" ? LIGHT_MAP_COLORS : DARK_MAP_COLORS;
 
 /** Basemap style per theme; both are served by OpenFreeMap. */
-const getMapStyleUrl = (theme: Theme) =>
-  theme === "light"
-    ? "https://tiles.openfreemap.org/styles/positron"
-    : "https://tiles.openfreemap.org/styles/dark";
+const getMapStyleUrl = (theme: Theme) => mapStyleUrl(theme);
 
 /**
  * Resting bus-stop opacity. Thousands of stops glow softly on the dark

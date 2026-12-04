@@ -4,6 +4,8 @@
  * they are fetched when the weather panel mounts rather than bundled into the
  * initial JavaScript graph. The same JSON already exists in public/.
  */
+import { verifyDataHash, versionedUrl } from "@/lib/data-version";
+
 export type ForecastAreaGeometry =
   | { type: "Polygon"; coordinates: number[][][] }
   | { type: "MultiPolygon"; coordinates: number[][][][] };
@@ -72,12 +74,14 @@ export function loadForecastAreaGeometry(): Promise<ReadonlyMap<string, Forecast
   if (snapshot.status === "ready" && snapshot.map) return Promise.resolve(snapshot.map);
   if (inflight) return inflight;
   publish({ status: "loading", map: snapshot.map, error: null });
-  inflight = fetch("/forecast-areas-geometry.json")
+  inflight = fetch(versionedUrl("/forecast-areas-geometry.json", "forecastGeometry"))
     .then((response) => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return response.json();
+      return response.text();
     })
-    .then((raw) => {
+    .then(async (text) => {
+      await verifyDataHash(text, "forecastGeometry");
+      const raw = JSON.parse(text) as unknown;
       if (!validateForecastAreasGeoJson(raw)) throw new Error("Invalid forecast-area geometry");
       const map = new Map(
         raw.features.map((feature) => [feature.properties.name.toLowerCase(), feature.geometry] as const),
