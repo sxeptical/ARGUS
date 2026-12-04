@@ -277,17 +277,35 @@ export const getTrafficIncidents = (
  */
 const INCIDENT_COORD_DECIMALS = 3;
 
-export const normalizeTrafficIncidents = (rows: ReadonlyArray<RawTrafficIncident>): TrafficIncident[] => {
+export const normalizeTrafficIncidents = (
+  rows: ReadonlyArray<RawTrafficIncident>,
+): TrafficIncident[] => {
   const occurrences = new Map<string, number>();
   return rows.flatMap((incident) => {
-        if (!Number.isFinite(incident.Latitude) || !Number.isFinite(incident.Longitude)) return [];
-        const type = incident.Type.trim().toUpperCase();
-        const base = `${type}|${incident.Latitude.toFixed(INCIDENT_COORD_DECIMALS)}|${incident.Longitude.toFixed(INCIDENT_COORD_DECIMALS)}`;
-        const occurrence = occurrences.get(base) ?? 0;
-        occurrences.set(base, occurrence + 1);
-        const id = createHash("sha256").update(`${base}|${occurrence}`).digest("hex").slice(0, 16);
-        return [{ id, type: incident.Type, lat: incident.Latitude, lng: incident.Longitude, message: incident.Message }];
-      });
+    if (
+      !Number.isFinite(incident.Latitude) ||
+      !Number.isFinite(incident.Longitude)
+    ) {
+      return [];
+    }
+    const type = incident.Type.trim().toUpperCase();
+    const base = `${type}|${incident.Latitude.toFixed(INCIDENT_COORD_DECIMALS)}|${incident.Longitude.toFixed(INCIDENT_COORD_DECIMALS)}`;
+    const occurrence = occurrences.get(base) ?? 0;
+    occurrences.set(base, occurrence + 1);
+    const id = createHash("sha256")
+      .update(`${base}|${occurrence}`)
+      .digest("hex")
+      .slice(0, 16);
+    return [
+      {
+        id,
+        type: incident.Type,
+        lat: incident.Latitude,
+        lng: incident.Longitude,
+        message: incident.Message,
+      },
+    ];
+  });
 };
 
 const TRAIN_ALERTS_CACHE_TTL_MS = 60 * 1000;
