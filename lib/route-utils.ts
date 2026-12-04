@@ -30,6 +30,10 @@ export interface SharedCachePolicy<A = unknown> {
  * CDN policies for GET feeds whose body is identical for every user. The
  * in-memory cache TTL is separate; worst-case data age is the sum of both
  * plus `staleWhileRevalidateSeconds`.
+ *
+ * CDNs key by the full path and query string, so per-stop (bus arrivals) and
+ * per-service (bus routes) responses never share an entry. A deployment must
+ * not strip query parameters from the cache key.
  */
 export const SHARED_FEED_CACHE = {
   /** 15 s feeds: flights, bus arrivals. */
