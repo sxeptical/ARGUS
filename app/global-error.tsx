@@ -1,19 +1,24 @@
 "use client";
 
 import { useEffect } from "react";
+import { THEME_STORAGE_KEY, parseTheme } from "@/lib/theme";
+import { readStoredJson } from "@/lib/local-history";
+import "./globals.css";
 
 export default function GlobalError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     console.error("Global error", error.digest ?? "", error);
+    const stored = parseTheme(readStoredJson(THEME_STORAGE_KEY));
+    if (stored) document.documentElement.dataset.theme = stored;
   }, [error]);
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className="bg-paper text-ink">
         <div className="grid min-h-dvh place-items-center px-4">
           <div className="w-full max-w-md border border-line bg-surface p-6 sm:p-8">
@@ -27,7 +32,7 @@ export default function GlobalError({
             </p>
             <button
               type="button"
-              onClick={() => reset()}
+              onClick={() => retry()}
               className="action-button action-button-primary"
             >
               Try again

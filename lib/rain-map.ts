@@ -171,6 +171,8 @@ export function buildRainMapData(
   dots: MinimapAreaDot[];
   active: RainMapAreaPoint[];
   inRadiusCount: number;
+  /** False when a feed this window needs has not arrived (null, not empty). */
+  available: boolean;
 } {
   const activeByName = new Map<string, RainMapAreaPoint>();
   const inRadiusByLower = new Map<string, boolean>();
@@ -269,5 +271,10 @@ export function buildRainMapData(
     (a, b) => TONE_RANK[b.tone] - TONE_RANK[a.tone] || a.name.localeCompare(b.name, "en-SG"),
   );
 
-  return { dots, active, inRadiusCount };
+  const available =
+    window === "now"
+      ? storms.rain !== null && storms.lightning !== null
+      : outlook.nextTwoHours !== null;
+
+  return { dots, active, inRadiusCount, available };
 }

@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { countParkAreas, buildParksData } from "@/lib/data/parks";
+import { featuresTouchingRadius } from "@/lib/geo-filter";
+import { PARK_AREA_COUNT } from "@/lib/generated/park-stats";
 import { areaHectares } from "@/lib/parks";
 import type { ParksGeoJson } from "@/types";
 
@@ -55,6 +58,26 @@ describe("parks geometry rounding", () => {
       const feature = parks.features.find((item) => item.properties.name === name);
       expect(feature).toBeDefined();
       expect(Math.round(areaHectares(feature!.geometry) * 10) / 10).toBe(areaHa);
+    }
+  });
+
+  test("park counts match the original radius calculation", () => {
+    const data = buildParksData(parks);
+    const originalParkFeatures = parks.features.filter(
+      (feature) => feature.properties.kind === "park",
+    );
+    const filters = [
+      null,
+      { center: [103.82, 1.357] as const, radiusM: 1_000 },
+      { center: [103.82, 1.357] as const, radiusM: 2_500 },
+      { center: [103.9, 1.35] as const, radiusM: 500 },
+      { center: [103.7, 1.33] as const, radiusM: 5_000 },
+    ];
+    expect(PARK_AREA_COUNT).toBe(originalParkFeatures.length);
+    for (const filter of filters) {
+      expect(countParkAreas(data, filter)).toBe(
+        featuresTouchingRadius(originalParkFeatures, filter).length,
+      );
     }
   });
 

@@ -4,10 +4,10 @@ import { useEffect } from "react";
 
 export default function Error({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   useEffect(() => {
     console.error("Dashboard error", error.digest ?? "", error);
@@ -25,7 +25,7 @@ export default function Error({
         </p>
         <button
           type="button"
-          onClick={() => reset()}
+          onClick={() => retry()}
           className="action-button action-button-primary"
         >
           Try again

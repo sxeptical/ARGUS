@@ -200,6 +200,10 @@ type MapCamera = {
   pitch: number;
 };
 let carriedCamera: MapCamera | null = null;
+/** Search targets already honoured, shared across theme remounts. */
+const appliedSearchTargets = new WeakSet<MapSearchTarget>();
+/** Last bus-route overlay framed, shared across theme remounts. */
+let lastFittedBusRouteKey: string | null = null;
 
 const NO_AMENITY_FILTERS: AmenityFilters = {};
 
@@ -535,6 +539,30 @@ function fitMapToBusRoute(
     padding: { top: 48, bottom: 72, left: 48, right: 48 },
     maxZoom: 14,
     duration: 600,
+  });
+}
+
+/** Frame a route once per overlay identity, including after a theme remount. */
+function fitBusRouteOnce(map: maplibregl.Map, overlay: BusRouteOverlay | null): void {
+  const key = overlay
+    ? `${overlay.serviceNo}:${overlay.direction}:${overlay.selectedPathIndex ?? overlay.selectedStopIndex ?? "x"}:${overlay.path.length}`
+    : null;
+  if (key && key !== lastFittedBusRouteKey) {
+    fitMapToBusRoute(map, overlay);
+    lastFittedBusRouteKey = key;
+  }
+  if (!key) lastFittedBusRouteKey = null;
+}
+
+/** Honoured once per target object; remounts reuse the same object. */
+function applySearchTarget(map: maplibregl.Map, target: MapSearchTarget | null): void {
+  if (!target || appliedSearchTargets.has(target)) return;
+  appliedSearchTargets.add(target);
+  map.flyTo({
+    center: [target.lng, target.lat],
+    zoom: target.zoom,
+    duration: 1000,
+    essential: true,
   });
 }
 
@@ -991,6 +1019,7 @@ function useMapController({
   const mrtLinesRef = useRef<MRTGeoJson | null>(null);
   const mrtRouteSegmentsRef = useRef<MrtRouteSegment[]>(mrtRouteSegments);
   const busRouteOverlayRef = useRef<BusRouteOverlay | null>(busRouteOverlay);
+  const searchTargetRef = useRef<MapSearchTarget | null>(searchTarget);
   const airQualityOverlayRef = useRef<AirQualityOverlay | null>(airQualityOverlay);
   const rainOverlayRef = useRef<RainOverlay | null>(rainOverlay);
   const sensorVisibilityRef = useRef(sensorVisibility);
@@ -1000,7 +1029,6 @@ function useMapController({
   const disruptedMrtLinesRef = useRef<ReadonlyArray<string>>(disruptedMrtLines);
   const geoFilterPickingRef = useRef(geoFilterPicking);
   const onGeoFilterPickRef = useRef(onGeoFilterPick);
-  const lastFittedBusRouteKeyRef = useRef<string | null>(null);
   const mapLoadedRef = useRef(false);
   // Coalesce the heavy radius-filter setData calls to one batch per frame.
   const geoFilterFrameRef = useRef<number | null>(null);
@@ -1242,14 +1270,10 @@ function useMapController({
   }, [initialCamera]);
 
   useEffect(() => {
+    searchTargetRef.current = searchTarget;
     const map = mapRef.current;
-    if (!map || !searchTarget) return;
-    map.flyTo({
-      center: [searchTarget.lng, searchTarget.lat],
-      zoom: searchTarget.zoom,
-      duration: 1000,
-      essential: true,
-    });
+    if (!map || !mapLoadedRef.current) return;
+    applySearchTarget(map, searchTarget);
   }, [searchTarget]);
 
   useEffect(() => {
@@ -1273,6 +1297,7 @@ function useMapController({
   useEffect(() => {
     const map = mapRef.current;
     busRouteOverlayRef.current = busRouteOverlay;
+    if (!busRouteOverlay) lastFittedBusRouteKey = null;
     if (!map) return;
 
     const geoJson = buildBusRouteGeoJson(busRouteOverlay);
@@ -1289,18 +1314,7 @@ function useMapController({
       stopsSource.setData(stopsGeoJson);
     }
     applyBusRouteFocus(map, geoJson.features.length > 0, busStopOpacity);
-
-    const overlayKey = busRouteOverlay
-      ? `${busRouteOverlay.serviceNo}:${busRouteOverlay.direction}:${busRouteOverlay.selectedPathIndex ?? busRouteOverlay.selectedStopIndex ?? "x"}:${busRouteOverlay.path.length}`
-      : null;
-
-    if (overlayKey && overlayKey !== lastFittedBusRouteKeyRef.current) {
-      fitMapToBusRoute(map, busRouteOverlay);
-      lastFittedBusRouteKeyRef.current = overlayKey;
-    }
-    if (!overlayKey) {
-      lastFittedBusRouteKeyRef.current = null;
-    }
+    fitBusRouteOnce(map, busRouteOverlay);
   }, [busRouteOverlay, busStopOpacity]);
 
   useEffect(() => {
@@ -1355,23 +1369,31 @@ function useMapController({
     }
 
     mapLoadedRef.current = false;
-    let loadFailed = false;
+    let mapDisposed = false;
+    let cleanedUp = false;
+    let cleanupMap: (captureCamera: boolean) => void = () => {};
     const loadTimeoutId = window.setTimeout(() => {
-      if (mapLoadedRef.current) return;
-      loadFailed = true;
-      setMapInitError("Map timed out while loading");
+      if (mapLoadedRef.current || mapDisposed) return;
+      failMap("Map timed out while loading");
     }, 20_000);
+    function failMap(message: string) {
+      if (mapDisposed || mapLoadedRef.current) return;
+      mapDisposed = true;
+      window.clearTimeout(loadTimeoutId);
+      setMapInitError(message);
+      // The fallback replaces the container; release WebGL, the worker, the
+      // observer and every listener instead of leaving a hidden map running.
+      cleanupMap(false);
+    }
     // A failed remote style never fires `load`, which would leave a blank
     // canvas forever. Surface it through the existing unavailable fallback,
     // but ignore transient tile errors once the style is up.
     const handleMapError = (event: maplibregl.ErrorEvent) => {
       // Once the style parses, later errors are tile/sprite noise, not a
       // blank canvas.
-      if (mapLoadedRef.current || loadFailed || map.isStyleLoaded()) return;
-      loadFailed = true;
-      window.clearTimeout(loadTimeoutId);
+      if (mapDisposed || mapLoadedRef.current || map.isStyleLoaded()) return;
       console.error("Map style failed to load", event.error);
-      setMapInitError(
+      failMap(
         event.error instanceof Error && event.error.message
           ? event.error.message
           : "Map could not load its style",
@@ -1706,6 +1728,7 @@ function useMapController({
     };
 
     const handleMapLoad = () => {
+      if (mapDisposed) return;
       mapLoadedRef.current = true;
       window.clearTimeout(loadTimeoutId);
       // Retune the provider basemap so it sits under the theme's tokens.
@@ -2878,6 +2901,10 @@ function useMapController({
       applyMrtRouteFocus(map, mrtRouteSegmentsRef.current, sensorVisibilityRef.current.mrt);
       // The layer did not exist when the disruption effect last ran.
       applyDisruptedLineColors(map, disruptedMrtLinesRef.current, MAP_COLORS);
+      // Replay commands that arrived before the style was ready. Both helpers
+      // ignore work already done, so a theme remount keeps the user's camera.
+      applySearchTarget(map, searchTargetRef.current);
+      fitBusRouteOnce(map, busRouteOverlayRef.current);
       // Every source above was just seeded from the current refs, so anything
       // deferred while the style was loading is no longer stale.
       dirtyAmenityLayersRef.current.clear();
@@ -2928,9 +2955,10 @@ function useMapController({
     };
     compactMedia?.addEventListener("change", syncCompactZoomRanges);
 
-    mapRef.current = map;
-
-    return () => {
+    cleanupMap = (captureCamera: boolean) => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      mapDisposed = true;
       compactMedia?.removeEventListener("change", syncCompactZoomRanges);
       removeMapLoadListener();
       window.clearTimeout(loadTimeoutId);
@@ -2943,15 +2971,21 @@ function useMapController({
       }
       hoverPopupRef.current?.remove();
       hoverPopupRef.current = null;
-      carriedCamera = {
-        center: [map.getCenter().lng, map.getCenter().lat],
-        zoom: map.getZoom(),
-        bearing: map.getBearing(),
-        pitch: map.getPitch(),
-      };
+      if (captureCamera) {
+        carriedCamera = {
+          center: [map.getCenter().lng, map.getCenter().lat],
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        };
+      }
       map.remove();
       mapRef.current = null;
     };
+
+    mapRef.current = map;
+
+    return () => cleanupMap(true);
   }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, heatStressRef, incidentsRef, trafficSpeedsRef, windRef, MAP_COLORS, theme, busStopOpacity]);
 
   useEffect(() => {

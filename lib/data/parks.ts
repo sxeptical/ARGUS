@@ -13,6 +13,7 @@
  * and tries again.
  */
 import { areaHectares, buildParkSearchResults, formatParkName, parkLabelPoint } from "@/lib/parks";
+import { featuresTouchingRadius, type GeoFilter } from "@/lib/geo-filter";
 import type { MapSearchResult, ParksGeoJson } from "@/types";
 
 export type ParksLoadStatus = "idle" | "loading" | "ready" | "error";
@@ -92,6 +93,14 @@ export function buildParksData(value: unknown): ParksData {
 let snapshot: ParksSnapshot = { status: "idle", data: null, error: null };
 let inflight: Promise<ParksData> | null = null;
 const listeners = new Set<() => void>();
+
+/**
+ * Number of park areas touching a radius, using the same geometry test as the
+ * pre-lazy layer count. Kept here so the dashboard and tests share it.
+ */
+export function countParkAreas(data: ParksData, geoFilter: GeoFilter | null): number {
+  return featuresTouchingRadius(data.parkFeatures, geoFilter).length;
+}
 
 function publish(next: ParksSnapshot) {
   snapshot = next;

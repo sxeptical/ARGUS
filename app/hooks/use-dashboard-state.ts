@@ -12,7 +12,6 @@ import { useWeatherHistory } from "@/app/hooks/use-weather-history";
 import { FLIGHTS_ENABLED } from "@/lib/features";
 import { summarizeFlights } from "@/lib/flights";
 import {
-  featuresTouchingRadius,
   GEO_FILTER_DEFAULT_RADIUS_M,
   withinRadius,
   type GeoFilter,
@@ -35,6 +34,7 @@ import { LAYERS, DEFAULT_SENSOR_VISIBILITY, SensorKey } from "@/lib/layers";
 import { MRT_DISPLAY_LINE_COUNT } from "@/lib/mrt-network";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/lib/notifications";
 import { PARK_AREA_COUNT } from "@/lib/generated/park-stats";
+import { countParkAreas } from "@/lib/data/parks";
 import {
   AMENITY_FILTERS_KEY,
   GEO_FILTER_CENTER_KEY,
@@ -92,8 +92,6 @@ export function useDashboardState() {
   );
   // Park geometry and photos are large and no default-on layer needs them;
   // fetch on the first enable and cache the promise at module level.
-  const parks = useParksData(sensorVisibility.parks);
-  const parkPhotos = useParkPhotos(sensorVisibility.parks);
   const enabledAmenityTypes = useMemo(
     () => AMENITY_LAYERS.filter((amenity) => sensorVisibility[amenity.layer]).map((amenity) => amenity.type),
     [sensorVisibility],
@@ -155,6 +153,11 @@ export function useDashboardState() {
         : null,
     [geoFilterCenter, geoFilterRadiusM],
   );
+  // The count is geometry-aware, so load parks whenever a radius filter is
+  // active even if the layer itself is off; otherwise the panel would show
+  // the island-wide total instead of the filtered count.
+  const parks = useParksData(sensorVisibility.parks || geoFilter !== null);
+  const parkPhotos = useParkPhotos(sensorVisibility.parks);
   const pickGeoFilterCenter = useCallback((center: [number, number]) => {
     setGeoFilterCenter(center);
     setGeoFilterPicking(false);
@@ -168,12 +171,18 @@ export function useDashboardState() {
   const applySharedView = useCallback(
     (shared: {
       sensorVisibility?: Record<SensorKey, boolean>;
-      geoFilter?: GeoFilter;
+      geoFilter?: GeoFilter | null;
     }) => {
       if (shared.sensorVisibility) overrideSensorVisibility(shared.sensorVisibility);
-      if (shared.geoFilter) {
-        overrideGeoFilterCenter(shared.geoFilter.center);
-        overrideGeoFilterRadiusM(shared.geoFilter.radiusM);
+      if (shared.geoFilter !== undefined) {
+        if (shared.geoFilter) {
+          overrideGeoFilterCenter(shared.geoFilter.center);
+          overrideGeoFilterRadiusM(shared.geoFilter.radiusM);
+        } else {
+          // An explicit "no radius" link clears only for this visit; the saved
+          // radius comes back if the recipient later picks a new centre.
+          overrideGeoFilterCenter(null);
+        }
       }
     },
     [overrideGeoFilterCenter, overrideGeoFilterRadiusM, overrideSensorVisibility],
@@ -208,7 +217,7 @@ export function useDashboardState() {
     // Before the geometry loads, the generated total is the count for every
     // park area. Once loaded, the radius filter (if any) applies as before.
     () => parks.data
-      ? featuresTouchingRadius(parks.data.parkFeatures, geoFilter).length
+      ? countParkAreas(parks.data, geoFilter)
       : PARK_AREA_COUNT,
     [geoFilter, parks.data],
   );

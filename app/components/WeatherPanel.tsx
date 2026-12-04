@@ -241,6 +241,7 @@ export default function WeatherPanel({
             dots={rainMapData.dots}
             activeCount={rainMapData.active.length}
             inRadiusCount={rainMapData.inRadiusCount}
+            available={rainMapData.available}
             pinned={rainPinned}
             onTogglePin={() => setRainPinned((prev) => !prev)}
             onFocusLocation={onFocusLocation}
@@ -631,6 +632,9 @@ function summarizeRainRow(
   if (parts.length > 0) {
     return { text: parts.join(" · "), tone };
   }
+  // A null rain feed is not "Dry": the gauges did not report, so current
+  // conditions are unknown even if the 2-hour outlook is available.
+  if (!rain) return { text: "Unavailable", tone: "muted" };
   const next = outlook.nextTwoHours;
   if (next) {
     const scopedNext = geoFilter
@@ -648,8 +652,7 @@ function summarizeRainRow(
     }
     return { text: "Dry", tone: "muted" };
   }
-  if (rain) return { text: "Dry", tone: "muted" };
-  return { text: "—", tone: "muted" };
+  return { text: "Dry", tone: "muted" };
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -743,7 +746,7 @@ function SingaporeRainMinimap({
       <svg
         viewBox={`0 0 ${MINIMAP_WIDTH} ${MINIMAP_HEIGHT}`}
         className="block h-auto w-full select-none"
-        role="img"
+        role="group"
         aria-label={`Singapore ${rainWindow === "now" ? "live rain and lightning" : "2-hour rain forecast"} minimap`}
         onMouseLeave={() => setHoveredDot(null)}
       >
@@ -782,7 +785,7 @@ function SingaporeRainMinimap({
               role="button"
               tabIndex={0}
               aria-label={label}
-              className={onFocusLocation ? "cursor-pointer outline-none" : "outline-none"}
+              className={`rain-minimap-dot ${onFocusLocation ? "cursor-pointer outline-none" : "outline-none"}`}
               onMouseEnter={() => setHoveredDot(dot)}
               onFocus={() => setHoveredDot(dot)}
               onBlur={() => setHoveredDot((cur) => (cur?.name === dot.name ? null : cur))}
@@ -903,6 +906,7 @@ function RainLightningDetail({
   dots,
   activeCount,
   inRadiusCount,
+  available,
   pinned,
   onTogglePin,
   onFocusLocation,
@@ -915,6 +919,7 @@ function RainLightningDetail({
   dots: ReadonlyArray<MinimapAreaDot>;
   activeCount: number;
   inRadiusCount: number;
+  available: boolean;
   pinned: boolean;
   onTogglePin: () => void;
   onFocusLocation?: (target: { lat: number; lng: number; zoom: number }) => void;
@@ -978,23 +983,19 @@ function RainLightningDetail({
         : `<${LIGHTNING_NEAR_M / 1000} km`;
 
   const next = outlook.nextTwoHours;
-  const mapSummary = geoFilter
-    ? (rainWindow === "now" && !rain && !lightning) || (rainWindow === "2h" && !next)
-      ? "Unavailable"
-      : activeCount > 0
+  const mapSummary = !available
+    ? "Unavailable"
+    : geoFilter
+      ? activeCount > 0
         ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
         : `Clear · ${formatRadius(geoFilter.radiusM)}`
-    : rainWindow === "now"
-      ? !rain && !lightning
-        ? "Unavailable"
-        : activeCount > 0
+      : rainWindow === "now"
+        ? activeCount > 0
           ? `${plural(activeCount, "active area")}`
           : "All clear"
-      : !next
-        ? "Unavailable"
-        : next.rain.length === 0
+        : next!.rain.length === 0
           ? "Dry"
-          : `${next.rain.length}/${next.areaCount} areas`;
+          : `${next!.rain.length}/${next!.areaCount} areas`;
 
   const windowRangeTitle =
     rainWindow === "2h" && next?.validFrom && next.validTo

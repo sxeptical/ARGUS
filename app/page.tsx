@@ -27,6 +27,7 @@ import { MobileLayersDrawer } from "@/app/components/dashboard/MobileLayersDrawe
 import { NotificationBell } from "@/app/components/dashboard/NotificationBell";
 import { useDashboardState } from "@/app/hooks/use-dashboard-state";
 import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
+import { useHydrated } from "@/app/hooks/use-hydrated";
 import { useNotifications } from "@/app/hooks/use-notifications";
 import { useTheme } from "@/app/hooks/use-theme";
 import { AMENITY_LAYER_BY_TYPE, buildAmenitySearchResults } from "@/lib/amenity-layers";
@@ -210,6 +211,11 @@ export default function Home() {
   const cameraRef = useRef<MapCameraView>(DEFAULT_MAP_CAMERA);
   const urlHydratedRef = useRef(false);
   const [theme, toggleTheme] = useTheme();
+  // useTheme's server snapshot is always dark (to keep hydration honest), so
+  // a stored light theme updates one tick after hydration. Wait for that tick
+  // before mounting MapLibre, otherwise the map mounts dark and immediately
+  // remounts light, creating two map instances and two workers.
+  const mapReady = useHydrated();
 
   const handleCameraChange = useCallback((camera: MapCameraView) => {
     cameraRef.current = camera;
@@ -259,10 +265,14 @@ export default function Home() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const modalOpen = document.querySelector('[aria-modal="true"]') !== null;
+      const notificationOpen =
+        document.querySelector('[data-notification-open="true"]') !== null;
       if (
         event.key.toLowerCase() === "f" &&
         !isTypingTarget(event.target) &&
         !modalOpen &&
+        !notificationOpen &&
+        !event.defaultPrevented &&
         !event.altKey &&
         !event.ctrlKey &&
         !event.metaKey
@@ -274,7 +284,8 @@ export default function Home() {
         mapFocus &&
         !event.defaultPrevented &&
         !geoFilterPicking &&
-        !modalOpen
+        !modalOpen &&
+        !notificationOpen
       ) {
         event.preventDefault();
         setMapFocus(false);
@@ -515,6 +526,7 @@ export default function Home() {
                   }`
             }
           >
+            {mapReady ? (
             <Map
               key={theme}
               theme={theme}
@@ -561,6 +573,9 @@ export default function Home() {
               geoFilterPicking={geoFilterPicking}
               onGeoFilterPick={pickGeoFilterCenter}
             />
+            ) : (
+              <div className="h-full w-full" aria-hidden="true" />
+            )}
             <MapSearch
               results={mapSearchResults}
               scope={searchScope}
