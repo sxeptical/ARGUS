@@ -13,7 +13,11 @@ import {
   type SignalsLoaded,
 } from "@/lib/notifications";
 import type { SignalRow } from "@/lib/signals";
-import { parseSeenSignals, SEEN_SIGNALS_KEY } from "@/lib/ui-preferences";
+import {
+  parseSeenSignals,
+  SEEN_SIGNALS_KEY,
+  SEEN_SIGNALS_VERSION,
+} from "@/lib/ui-preferences";
 
 /**
  * Turns polled signals into toasts, the bell's alert list and, while the tab is
@@ -55,7 +59,10 @@ export function useNotifications({
       );
       seenRef.current = seen;
       if (JSON.stringify(seen) !== JSON.stringify(previous)) {
-        writeStoredJson(SEEN_SIGNALS_KEY, seen);
+        writeStoredJson(SEEN_SIGNALS_KEY, {
+          version: SEEN_SIGNALS_VERSION,
+          ...seen,
+        });
       }
 
       const notifiable = selectNotifiable(

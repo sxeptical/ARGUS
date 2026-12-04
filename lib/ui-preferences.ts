@@ -93,6 +93,12 @@ export function parseMrtRouteMode(stored: unknown): MrtRouteMode | undefined {
 
 export const NOTIFICATION_PREFS_KEY = "argus.prefs.notifications.v1";
 export const SEEN_SIGNALS_KEY = "argus.prefs.notifications.seen.v1";
+/**
+ * Bumped when the road incident id scheme changes. Older stored objects have
+ * no version, so their road ids are discarded once and baselined again; other
+ * categories keep their seen state.
+ */
+export const SEEN_SIGNALS_VERSION = 2;
 
 export function parseNotificationPrefs(
   stored: unknown,
@@ -106,8 +112,12 @@ export function parseSeenSignals(stored: unknown): SeenSignals | undefined {
     return undefined;
   }
   const entries = stored as Partial<Record<string, unknown>>;
+  const currentFormat = entries.version === SEEN_SIGNALS_VERSION;
   const seen: SeenSignals = {};
   for (const category of SIGNAL_CATEGORIES) {
+    // Incident ids changed format; a missing/old version means one quiet
+    // baseline for road alerts rather than treating every active incident new.
+    if (category === "road" && !currentFormat) continue;
     const ids = entries[category];
     if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) {
       seen[category] = ids as string[];

@@ -12,6 +12,7 @@ import {
   parseMrtStation,
   parseNotificationPrefs,
   parseSeenSignals,
+  SEEN_SIGNALS_VERSION,
   parseSensorVisibility,
   parseStoredBoolean,
   prefKey,
@@ -116,5 +117,28 @@ describe("ui preference parsing", () => {
     expect(prefKey("panel-expanded", "Radius Filter")).toBe(
       prefKey("panel-expanded", " radius  filter "),
     );
+  });
+});
+
+describe("seen signals migration", () => {
+  test("drops legacy road ids once while preserving other categories", () => {
+    expect(
+      parseSeenSignals({
+        rail: ["r"],
+        road: ["0123456789abcdef"],
+        weather: ["w"],
+        storm: ["s"],
+      }),
+    ).toEqual({ rail: ["r"], weather: ["w"], storm: ["s"] });
+  });
+
+  test("keeps road ids from the current format", () => {
+    expect(
+      parseSeenSignals({
+        version: SEEN_SIGNALS_VERSION,
+        rail: ["r"],
+        road: ["incident-a"],
+      }),
+    ).toEqual({ rail: ["r"], road: ["incident-a"] });
   });
 });
