@@ -92,12 +92,13 @@ export function parseMrtRouteMode(stored: unknown): MrtRouteMode | undefined {
 }
 
 export const NOTIFICATION_PREFS_KEY = "argus.prefs.notifications.v1";
-export const SEEN_SIGNALS_KEY = "argus.prefs.notifications.seen.v1";
 /**
- * Bumped when the road incident id scheme changes. Older stored objects have
- * no version, so their road ids are discarded once and baselined again; other
- * categories keep their seen state.
+ * A new key keeps an old open tab (which still writes the v1 key) from
+ * overwriting the migrated state. The first road poll after deploy is a
+ * deliberate silent baseline; non-road seen ids migrate from the legacy key.
  */
+export const SEEN_SIGNALS_KEY = "argus.prefs.notifications.seen.v2";
+export const LEGACY_SEEN_SIGNALS_KEY = "argus.prefs.notifications.seen.v1";
 export const SEEN_SIGNALS_VERSION = 2;
 
 export function parseNotificationPrefs(

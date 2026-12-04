@@ -14,6 +14,7 @@ import {
 } from "@/lib/notifications";
 import type { SignalRow } from "@/lib/signals";
 import {
+  LEGACY_SEEN_SIGNALS_KEY,
   parseSeenSignals,
   SEEN_SIGNALS_KEY,
   SEEN_SIGNALS_VERSION,
@@ -50,7 +51,12 @@ export function useNotifications({
     if (!rail && !road && !weather && !storm) return;
     const timer = window.setTimeout(() => {
       const previous =
-        seenRef.current ?? parseSeenSignals(readStoredJson(SEEN_SIGNALS_KEY)) ?? {};
+        seenRef.current ??
+        parseSeenSignals(readStoredJson(SEEN_SIGNALS_KEY)) ??
+        // Old tabs keep writing the v1 key; read it only for migration. Its
+        // road ids are dropped, so the first road poll is a silent baseline.
+        parseSeenSignals(readStoredJson(LEGACY_SEEN_SIGNALS_KEY)) ??
+        {};
       const { fresh, seen } = diffSignals(
         previous,
         signals,

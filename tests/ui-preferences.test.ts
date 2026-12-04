@@ -11,7 +11,9 @@ import {
   parseMrtRouteMode,
   parseMrtStation,
   parseNotificationPrefs,
+  LEGACY_SEEN_SIGNALS_KEY,
   parseSeenSignals,
+  SEEN_SIGNALS_KEY,
   SEEN_SIGNALS_VERSION,
   parseSensorVisibility,
   parseStoredBoolean,
@@ -121,6 +123,11 @@ describe("ui preference parsing", () => {
 });
 
 describe("seen signals migration", () => {
+  test("uses a separate v2 key so an old tab cannot overwrite migrated state", () => {
+    expect(SEEN_SIGNALS_KEY).toBe("argus.prefs.notifications.seen.v2");
+    expect(LEGACY_SEEN_SIGNALS_KEY).toBe("argus.prefs.notifications.seen.v1");
+  });
+
   test("drops legacy road ids once while preserving other categories", () => {
     expect(
       parseSeenSignals({
