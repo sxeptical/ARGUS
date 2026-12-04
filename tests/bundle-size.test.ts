@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import path from "node:path";
 
 function walk(dir: string): string[] {
@@ -38,11 +39,22 @@ describe("bundle size guard", () => {
     expect(existsSync(".next/diagnostics/route-bundle-stats.json")).toBe(true);
     const routeStats = JSON.parse(
       readFileSync(".next/diagnostics/route-bundle-stats.json", "utf8"),
-    ) as Array<{ route: string; firstLoadUncompressedJsBytes: number }>;
+    ) as Array<{
+      route: string;
+      firstLoadUncompressedJsBytes: number;
+      firstLoadChunkPaths?: string[];
+    }>;
     const home = routeStats.find((route) => route.route === "/");
     expect(home).toBeDefined();
-    expect(home!.firstLoadUncompressedJsBytes).toBeLessThan(2_600_000);
-    expect(bytesOf(".next/static", [".js", ".mjs"])).toBeLessThan(3_000_000);
+    expect(home!.firstLoadUncompressedJsBytes).toBeLessThan(2_150_000);
+    const homeChunks = home!.firstLoadChunkPaths ?? [];
+    expect(homeChunks.length).toBeGreaterThan(0);
+    const homeGzip = homeChunks.reduce(
+      (sum, chunk) => sum + gzipSync(readFileSync(chunk), { level: 9 }).length,
+      0,
+    );
+    expect(homeGzip).toBeLessThan(610_000);
+    expect(bytesOf(".next/static", [".js", ".mjs"])).toBeLessThan(2_300_000);
     expect(bytesOf("public", [".json"])).toBeLessThan(4_200_000);
   });
 });

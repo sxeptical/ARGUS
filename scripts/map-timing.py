@@ -149,13 +149,15 @@ def main() -> None:
     parser.add_argument("--baseline", required=True)
     parser.add_argument("--after", required=True)
     parser.add_argument("--runs", type=int, default=9)
+    parser.add_argument("--profiles", default=",".join(PROFILES))
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
     result: dict[str, Any] = {}
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for profile_name, profile in PROFILES.items():
+        for profile_name in [name.strip() for name in args.profiles.split(",") if name.strip()]:
+            profile = PROFILES[profile_name]
             runs = {"baseline": [], "after": []}
             for index in range(args.runs):
                 order = ["baseline", "after"] if index % 2 == 0 else ["after", "baseline"]
