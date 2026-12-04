@@ -285,3 +285,21 @@ export function buildRainMapData(
 
   return { dots, active, inRadiusCount, available };
 }
+
+/** "rain & 2h unavailable", or null when every feed is present. */
+export function missingRainFeedsNote(available: RainFeedAvailability): string | null {
+  const missing = [
+    ...(available.rain ? [] : ["rain"]),
+    ...(available.lightning ? [] : ["lightning"]),
+    ...(available.outlook ? [] : ["2h"]),
+  ];
+  return missing.length > 0 ? `${missing.join(" & ")} unavailable` : null;
+}
+
+/** Rain row text when no available feed reports activity. Missing is never dry. */
+export function quietRainSummary(available: RainFeedAvailability): string {
+  if (!available.rain && !available.lightning && !available.outlook) return "Unavailable";
+  const known = available.rain ? "Dry" : available.lightning ? "No lightning" : "2h dry";
+  const note = missingRainFeedsNote(available);
+  return note ? `${known} · ${note}` : known;
+}

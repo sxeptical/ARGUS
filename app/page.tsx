@@ -363,12 +363,15 @@ export default function Home() {
   const searchScope = geoFilter
     ? `${formatRadius(geoFilter.radiusM)} radius`
     : undefined;
-  const failedAmenityType = (Object.keys(amenityErrors) as AmenityType[]).find(
+  const failedAmenityTypes = (Object.keys(amenityErrors) as AmenityType[]).filter(
     (type) => sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
   );
-  const amenityDataChanged = failedAmenityType
-    ? isDataChangedMessage(amenityErrors[failedAmenityType])
-    : false;
+  // A changed bundle needs a reload, so it wins over failures a retry can fix.
+  const changedAmenityType = failedAmenityTypes.find((type) =>
+    isDataChangedMessage(amenityErrors[type]),
+  );
+  const failedAmenityType = changedAmenityType ?? failedAmenityTypes[0];
+  const amenityDataChanged = changedAmenityType !== undefined;
   const forecastDataChanged = isDataChangedMessage(forecastGeometry.error);
   const parksDataChanged =
     isDataChangedMessage(parksError) || isDataChangedMessage(parkPhotosError);

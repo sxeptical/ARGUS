@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRainMapData } from "@/lib/rain-map";
+import { buildRainMapData, quietRainSummary } from "@/lib/rain-map";
 import type { RainOutlook, WeatherAlerts } from "@/types";
 
 const EMPTY_STORMS: WeatherAlerts = { rain: null, lightning: null };
@@ -58,5 +58,29 @@ describe("rain map availability", () => {
     const result = buildRainMapData("2h", EMPTY_STORMS, outlook);
     expect(result.available).toEqual({ rain: false, lightning: false, outlook: true });
     expect(result.active).toEqual([]);
+  });
+});
+
+describe("rain row when nothing is active", () => {
+  const all = { rain: true, lightning: true, outlook: true };
+
+  test("says Dry when every feed is present", () => {
+    expect(quietRainSummary(all)).toBe("Dry");
+  });
+
+  test("keeps a valid dry 2-hour outlook when both current feeds are missing", () => {
+    expect(quietRainSummary({ rain: false, lightning: false, outlook: true })).toBe(
+      "2h dry · rain & lightning unavailable",
+    );
+  });
+
+  test("names only the missing feeds and never calls missing rain dry", () => {
+    expect(quietRainSummary({ ...all, rain: false })).toBe("No lightning · rain unavailable");
+    expect(quietRainSummary({ ...all, lightning: false })).toBe("Dry · lightning unavailable");
+    expect(quietRainSummary({ ...all, outlook: false })).toBe("Dry · 2h unavailable");
+  });
+
+  test("says Unavailable only when every feed is missing", () => {
+    expect(quietRainSummary({ rain: false, lightning: false, outlook: false })).toBe("Unavailable");
   });
 });

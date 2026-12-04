@@ -19,6 +19,8 @@ import {
   geoFilterToMinimapEllipse,
   MINIMAP_HEIGHT,
   MINIMAP_WIDTH,
+  missingRainFeedsNote,
+  quietRainSummary,
   type MinimapAreaDot,
 } from "@/lib/rain-map";
 import { isThunderyForecast } from "@/lib/rain-outlook";
@@ -672,32 +674,16 @@ function summarizeRainRow(
     }
   }
 
-  const missing = [
-    ...(rain ? [] : ["rain"]),
-    ...(lightning ? [] : ["lightning"]),
-    ...(next ? [] : ["2h"]),
-  ];
-  const missingNote = missing.length > 0 ? `${missing.join(" & ")} unavailable` : null;
-
-  if (parts.length > 0) {
-    return {
-      text: missingNote ? `${parts.join(" · ")} · ${missingNote}` : parts.join(" · "),
-      tone,
-    };
-  }
-  if (!rain && !lightning) return { text: "Unavailable", tone: "muted" };
-  if (!rain) {
-    // Lightning is present but has no active areas; do not call the missing
-    // rain feed dry or clear.
-    return {
-      text: missingNote ? `No lightning · ${missingNote}` : "No lightning",
-      tone: "muted",
-    };
-  }
-  // Rain is present and dry; mention any missing feeds rather than a bare Dry.
+  const available = {
+    rain: Boolean(rain),
+    lightning: Boolean(lightning),
+    outlook: Boolean(next),
+  };
+  if (parts.length === 0) return { text: quietRainSummary(available), tone: "muted" };
+  const missingNote = missingRainFeedsNote(available);
   return {
-    text: missingNote ? `Dry · ${missingNote}` : "Dry",
-    tone: "muted",
+    text: missingNote ? `${parts.join(" · ")} · ${missingNote}` : parts.join(" · "),
+    tone,
   };
 }
 

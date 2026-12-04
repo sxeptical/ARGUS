@@ -12,7 +12,6 @@ const baseWeather = {
 describe("partial weather", () => {
   test("polls sooner while any feed is missing", () => {
     expect(weatherRefreshInterval(false, 300_000)).toBe(300_000);
-    expect(weatherRefreshInterval(false, 300_000)).toBe(300_000);
     expect(weatherRefreshInterval(true, 300_000)).toBe(
       PARTIAL_WEATHER_POLL_MS,
     );
