@@ -83,3 +83,64 @@ describe("getFlightRoute", () => {
     expect(result).toBeNull();
   });
 });
+
+describe("getFlightRoute fallback", () => {
+  test("falls back to hexdb when adsbdb returns malformed JSON", async () => {
+    const result = await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("api.adsbdb.com")) {
+          return new Response("not json", {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        expect(url).toContain("hexdb.io/api/v1/route/iata/TGW456");
+        return Response.json({ flight: "TGW456", route: "SIN-BKK" });
+      },
+      () => getFlightRoute("TGW456"),
+    );
+
+    expect(result?.origin?.iata).toBe("SIN");
+    expect(result?.destination?.iata).toBe("BKK");
+  });
+
+  test("falls back to hexdb when adsbdb times out", async () => {
+    const originalSetTimeout = globalThis.setTimeout;
+    let timeoutCalls = 0;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      timeoutCalls += 1;
+      if (timeoutCalls === 1) {
+        // Fire only adsbdb's request timeout; hexdb keeps the real one.
+        queueMicrotask(fn);
+        return 0;
+      }
+      return originalSetTimeout(fn, ms);
+    }) as unknown as typeof setTimeout;
+
+    try {
+      const result = await withFetch(
+        async (input, init) => {
+          const url = String(input);
+          if (url.includes("api.adsbdb.com")) {
+            return new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener(
+                "abort",
+                () => reject(new DOMException("aborted", "AbortError")),
+                { once: true },
+              );
+            });
+          }
+          expect(url).toContain("hexdb.io/api/v1/route/iata/TGW789");
+          return Response.json({ flight: "TGW789", route: "SIN-HKG" });
+        },
+        () => getFlightRoute("TGW789"),
+      );
+
+      expect(result?.origin?.iata).toBe("SIN");
+      expect(result?.destination?.iata).toBe("HKG");
+    } finally {
+      globalThis.setTimeout = originalSetTimeout;
+    }
+  });
+});

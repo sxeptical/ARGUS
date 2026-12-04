@@ -64,9 +64,12 @@ const fetchFromAdsbdb = async (
       origin,
       destination,
     };
-  } catch (error) {
-    if (error instanceof ExternalApiError) return null;
-    throw error;
+  } catch {
+    // adsbdb is the primary only: a bad payload or timeout should still let
+    // the hexdb fallback answer. A caller abort never reaches this producer
+    // (the shared cache rejects only that caller's wait), so there is no
+    // caller-abort case to propagate here.
+    return null;
   }
 };
 
