@@ -1,8 +1,8 @@
 /**
- * Shared checks for the static JSON bundles in public/. Each bundle is
- * validated once at import, so a bad regeneration fails the build and the
- * tests rather than rendering broken markers.
- */
+ * Shared checks for the static JSON bundles in public/. lib/amenity-data.ts
+ * and the lazy park/photo/forecast loaders validate each bundle when it is
+ * fetched, so a bad regeneration fails visibly instead of rendering broken
+ * markers. */
 import type { PlacePhoto } from "@/types";
 
 export const isNullableString = (value: unknown): value is string | null =>

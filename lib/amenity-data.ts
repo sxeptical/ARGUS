@@ -1,0 +1,228 @@
+/**
+ * On-demand loader for the static amenity bundles.
+ *
+ * The dashboard starts with only flights, MRT, bus stops and cameras visible;
+ * no amenity layer is on by default. Each layer's records are fetched the
+ * first time the layer is shown (including a persisted preference or a view
+ * link), then cached for the rest of the session. Counts and collision display
+ * positions do not depend on these records: lib/generated/amenity-index.ts
+ * carries the small index the UI needs before a layer loads.
+ */
+import { AMENITY_INDEX_ORDER } from "@/lib/amenity-indexing";
+import { validateAmenitiesBundle, withHawkerClosures } from "@/lib/data/amenities";
+import { validateCommunityClubsBundle } from "@/lib/data/community-clubs";
+import { validateGymsBundle } from "@/lib/data/gyms";
+import { parseHawkerClosures, validateHawkerClosuresBundle } from "@/lib/data/hawker-closures";
+import { validateHealthcareBundle } from "@/lib/data/healthcare";
+import { validateHeritageBundle } from "@/lib/data/heritage";
+import { validateHotelsBundle } from "@/lib/data/hotels";
+import { validateLibrariesBundle } from "@/lib/data/libraries";
+import { validatePharmaciesBundle } from "@/lib/data/pharmacies";
+import { validateSchoolsBundle } from "@/lib/data/schools";
+import { validateSupermarketsBundle } from "@/lib/data/supermarkets";
+import type { AmenitiesBundle, AmenityType } from "@/types";
+
+/** The fields every amenity layer shares; layer-specific records extend it. */
+export type AmenityPlace = {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  photos?: import("@/types").PlacePhoto[];
+};
+
+export type AmenityLoadStatus = "idle" | "loading" | "ready" | "error";
+
+type AmenityState = {
+  status: AmenityLoadStatus;
+  places: ReadonlyArray<AmenityPlace> | null;
+  byId: ReadonlyMap<string, AmenityPlace> | null;
+  error: string | null;
+};
+
+export type AmenitySnapshot = {
+  /** Bumped whenever any layer's state changes. */
+  readonly version: number;
+  readonly statuses: Readonly<Record<AmenityType, AmenityLoadStatus>>;
+  readonly errors: Readonly<Partial<Record<AmenityType, string>>>;
+};
+
+const AMENITY_PATHS = {
+  mall: ["/amenities.json"],
+  hawker: ["/amenities.json", "/hawker-closures.json"],
+  gym: ["/gyms.json"],
+  "community-club": ["/community-clubs.json"],
+  pharmacy: ["/pharmacies.json"],
+  hotel: ["/hotels.json"],
+  heritage: ["/heritage.json"],
+  library: ["/libraries.json"],
+  supermarket: ["/supermarkets.json"],
+  school: ["/schools.json"],
+  healthcare: ["/healthcare.json"],
+} as const satisfies Record<AmenityType, ReadonlyArray<string>>;
+
+const jsonCache = new Map<string, Promise<unknown>>();
+
+function fetchJson(url: string): Promise<unknown> {
+  const cached = jsonCache.get(url);
+  if (cached) return cached;
+  const promise = fetch(url)
+    .then((response) => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    })
+    .catch((error: unknown) => {
+      jsonCache.delete(url);
+      throw error;
+    });
+  jsonCache.set(url, promise);
+  return promise;
+}
+
+function makeState(
+  places: ReadonlyArray<AmenityPlace>,
+  status: AmenityLoadStatus = "ready",
+  error: string | null = null,
+): AmenityState {
+  return {
+    status,
+    places,
+    byId: new Map(places.map((place) => [place.id, place])),
+    error,
+  };
+}
+
+const states = Object.fromEntries(
+  AMENITY_INDEX_ORDER.map((type) => [type, { status: "idle", places: null, byId: null, error: null }]),
+) as Record<AmenityType, AmenityState>;
+const inflight = new Map<AmenityType, Promise<ReadonlyArray<AmenityPlace>>>();
+const listeners = new Set<() => void>();
+
+let version = 0;
+let snapshot: AmenitySnapshot = buildSnapshot();
+
+function buildSnapshot(): AmenitySnapshot {
+  const statuses = {} as Record<AmenityType, AmenityLoadStatus>;
+  const errors: Partial<Record<AmenityType, string>> = {};
+  for (const type of AMENITY_INDEX_ORDER) {
+    statuses[type] = states[type].status;
+    if (states[type].error) errors[type] = states[type].error!;
+  }
+  return { version, statuses, errors };
+}
+
+function publish() {
+  version += 1;
+  snapshot = buildSnapshot();
+  for (const listener of listeners) listener();
+}
+
+export function subscribeAmenities(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function getAmenitySnapshot(): AmenitySnapshot {
+  return snapshot;
+}
+
+/** Full records for a layer, or null until it has loaded. */
+export function getAmenityPlaces(type: AmenityType): ReadonlyArray<AmenityPlace> | null {
+  return states[type].places;
+}
+
+export function getAmenityPlace(type: AmenityType, id: string): AmenityPlace | null {
+  return states[type].byId?.get(id) ?? null;
+}
+
+export function getAmenityByIdMap(type: AmenityType): ReadonlyMap<string, AmenityPlace> | null {
+  return states[type].byId;
+}
+
+function errorMessage(error: unknown, type: AmenityType): string {
+  const detail = error instanceof Error && error.message ? `: ${error.message}` : "";
+  return `Could not load ${type} places${detail}`;
+}
+
+/** Fetch and cache one layer's records. A rejected promise is retried later. */
+export function loadAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<AmenityPlace>> {
+  const current = states[type];
+  if (current.status === "ready" && current.places) return Promise.resolve(current.places);
+  const running = inflight.get(type);
+  if (running) return running;
+
+  const urls: ReadonlyArray<string> = AMENITY_PATHS[type];
+  states[type] = { ...current, status: "loading", error: null };
+  publish();
+
+  const promise = (async () => {
+    try {
+      if (type === "mall") {
+        const bundle = await fetchJson(urls[0]);
+        if (!validateAmenitiesBundle(bundle)) throw new Error("invalid bundle");
+        return bundle.malls as ReadonlyArray<AmenityPlace>;
+      }
+      if (type === "hawker") {
+        const [bundle, closures] = await Promise.all([fetchJson(urls[0]), fetchJson(urls[1])]);
+        if (!validateAmenitiesBundle(bundle)) throw new Error("invalid bundle");
+        if (!validateHawkerClosuresBundle(closures)) throw new Error("invalid closures");
+        const parsed = parseHawkerClosures(closures);
+        return withHawkerClosures(bundle as AmenitiesBundle, parsed) as ReadonlyArray<AmenityPlace>;
+      }
+      const raw = await fetchJson(urls[0]);
+      const read = (() => {
+        switch (type) {
+          case "gym":
+            return validateGymsBundle(raw) ? raw : null;
+          case "community-club":
+            return validateCommunityClubsBundle(raw) ? raw : null;
+          case "pharmacy":
+            return validatePharmaciesBundle(raw) ? raw : null;
+          case "hotel":
+            return validateHotelsBundle(raw) ? raw : null;
+          case "heritage":
+            return validateHeritageBundle(raw) ? raw : null;
+          case "library":
+            return validateLibrariesBundle(raw) ? raw : null;
+          case "supermarket":
+            return validateSupermarketsBundle(raw) ? raw : null;
+          case "school":
+            return validateSchoolsBundle(raw) ? raw : null;
+          case "healthcare":
+            return validateHealthcareBundle(raw) ? raw : null;
+        }
+      })();
+      if (!read) throw new Error("invalid bundle");
+      return read as ReadonlyArray<AmenityPlace>;
+    } catch (error) {
+      for (const url of urls) jsonCache.delete(url);
+      states[type] = {
+        status: "error",
+        places: current.places,
+        byId: current.byId,
+        error: errorMessage(error, type),
+      };
+      publish();
+      throw error;
+    } finally {
+      inflight.delete(type);
+    }
+  })().then((places) => {
+    states[type] = makeState(places);
+    publish();
+    return places;
+  });
+
+  inflight.set(type, promise);
+  return promise;
+}
+
+/** Fetch again after a failure; loaded layers stay loaded. */
+export function retryAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<AmenityPlace>> {
+  const current = states[type];
+  if (current.status === "ready" && current.places) return Promise.resolve(current.places);
+  states[type] = { ...current, status: "idle", error: null };
+  publish();
+  return loadAmenityPlaces(type);
+}

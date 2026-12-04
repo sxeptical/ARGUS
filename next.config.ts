@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import path from "node:path";
 
 // Content-Security-Policy is set per request in proxy.ts (nonce-based, so Next
 // can nonce its inline bootstrap scripts). The other headers below are static
@@ -30,6 +31,21 @@ const nextConfig: NextConfig = {
     "localhost",
     "*.preview.usehoplite.com",
   ],
+  turbopack: {
+    rules: {
+      // MapLibre's default worker URL is built with import.meta.url, which
+      // makes Turbopack emit the package's dev/prod modules and workers as
+      // static media (~5.3 MB). The app always sets its own public worker URL,
+      // so strip only that default-URL construction at build time.
+      "*.mjs": {
+        condition: {
+          path: /node_modules[\\/]maplibre-gl[\\/]dist[\\/]maplibre-gl(?:-dev)?\.mjs$/,
+        },
+        loaders: [path.resolve("scripts/maplibre-worker-url-loader.cjs")],
+        as: "*.js",
+      },
+    },
+  },
   images: {
     // Disabled because camera images are dynamic external URLs from LTA;
     // unoptimized avoids Next.js image processing overhead and cost on Vercel.

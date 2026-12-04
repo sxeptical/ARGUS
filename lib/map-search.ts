@@ -1,4 +1,5 @@
 import { AMENITY_LAYER_BY_TYPE, passesSubFilter, type AmenityFilters } from "@/lib/amenity-layers";
+import { getAmenityPlace } from "@/lib/amenity-data";
 import type { SensorKey } from "@/lib/layers";
 import { MRT_STATION_GEOJSON } from "@/lib/map-features";
 import type { AmenityType, BusStop, MapSearchResult, SearchResultType } from "@/types";
@@ -109,6 +110,21 @@ export type SearchMatch = {
   nameMatch: { start: number; end: number } | null;
 };
 
+type NormalizedSearchEntry = { name: string; keywords: string[] };
+const normalizedEntries = new WeakMap<MapSearchResult, NormalizedSearchEntry>();
+
+/** Lowercase each result once, not once per keystroke. */
+function normalizeSearchEntry(result: MapSearchResult): NormalizedSearchEntry {
+  const cached = normalizedEntries.get(result);
+  if (cached) return cached;
+  const normalized = {
+    name: result.name.toLowerCase(),
+    keywords: result.keywords.map((keyword) => keyword.toLowerCase()),
+  };
+  normalizedEntries.set(result, normalized);
+  return normalized;
+}
+
 export function matchSearchResults(
   results: MapSearchResult[],
   rawQuery: string,
@@ -116,12 +132,11 @@ export function matchSearchResults(
   const query = rawQuery.trim().toLowerCase();
   if (!query) return [];
   return results.flatMap((result): SearchMatch[] => {
-    const start = result.name.toLowerCase().indexOf(query);
+    const normalized = normalizeSearchEntry(result);
+    const start = normalized.name.indexOf(query);
     if (start >= 0)
       return [{ result, nameMatch: { start, end: start + query.length } }];
-    return result.keywords.some((keyword) =>
-      keyword.toLowerCase().includes(query),
-    )
+    return normalized.keywords.some((keyword) => keyword.includes(query))
       ? [{ result, nameMatch: null }]
       : [];
   });
@@ -168,6 +183,6 @@ export function isSearchResultShown(
 ): boolean {
   if (!visibility[searchResultLayer(result.type)]) return false;
   const amenity = AMENITY_LAYER_BY_TYPE.get(result.type as AmenityType);
-  const place = amenity?.byId.get(result.id);
+  const place = amenity ? getAmenityPlace(amenity.type, result.id) : null;
   return !amenity || !place || passesSubFilter(amenity, filters, place);
 }

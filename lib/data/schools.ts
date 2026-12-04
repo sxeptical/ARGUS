@@ -1,4 +1,3 @@
-import schoolsData from "@/public/schools.json";
 import {
   isAddressedPlace,
   isNullableHttpUrl,
@@ -26,6 +25,3 @@ export function validateSchoolsBundle(value: unknown): value is School[] {
 }
 
 // Built by scripts/fetch-schools.mjs; see that script for sources/licences.
-if (!validateSchoolsBundle(schoolsData))
-  throw new Error("Invalid schools bundle");
-export const SCHOOLS = schoolsData as School[];

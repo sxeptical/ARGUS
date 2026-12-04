@@ -1,13 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import BusPanel from "@/app/components/BusPanel";
 import CameraPanel from "@/app/components/CameraPanel";
 import FeedbackWidget from "@/app/components/FeedbackWidget";
-import Map, {
-  EMPTY_MRT_ROUTE_SEGMENTS,
-  type MapSearchTarget,
-} from "@/app/components/Map";
+import { EMPTY_MRT_ROUTE_SEGMENTS, type MapSearchTarget } from "@/app/components/map-types";
 import MapSearch, { isTypingTarget } from "@/app/components/MapSearch";
 import MrtRoutePanel from "@/app/components/MrtRoutePanel";
 import NewsPanel from "@/app/components/NewsPanel";
@@ -28,12 +26,11 @@ import { FocusDialog } from "@/app/components/dashboard/FocusDialog";
 import { MobileLayersDrawer } from "@/app/components/dashboard/MobileLayersDrawer";
 import { NotificationBell } from "@/app/components/dashboard/NotificationBell";
 import { useDashboardState } from "@/app/hooks/use-dashboard-state";
+import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
 import { useNotifications } from "@/app/hooks/use-notifications";
 import { useTheme } from "@/app/hooks/use-theme";
-import { AMENITY_LAYER_BY_TYPE, AMENITY_SEARCH_RESULTS } from "@/lib/amenity-layers";
+import { AMENITY_LAYER_BY_TYPE, buildAmenitySearchResults } from "@/lib/amenity-layers";
 import { findNearestCamera } from "@/lib/cameras";
-import { buildParkSearchResults } from "@/lib/parks";
-import { PARKS_GEOJSON } from "@/lib/data/parks";
 import { formatRadius, withinRadius } from "@/lib/geo-filter";
 import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESULTS } from "@/lib/map-search";
 import { LAYER_BY_KEY } from "@/lib/layers";
@@ -48,12 +45,15 @@ import {
 } from "@/lib/view-link";
 import type { AirQualityOverlay, AmenityType, RainOverlay } from "@/types";
 
-const PLACE_SEARCH_RESULTS = [
-  ...AMENITY_SEARCH_RESULTS,
-  ...buildParkSearchResults(PARKS_GEOJSON),
-];
-
 type MobileTab = "transit" | "signals" | "cameras" | "tools";
+
+// MapLibre is the largest dependency and only runs in the browser; keep it out
+// of the server render and the initial route graph. The fallback matches the
+// map container's size exactly, so the surrounding layout does not shift.
+const Map = dynamic(() => import("@/app/components/Map"), {
+  ssr: false,
+  loading: () => <div className="h-full w-full" aria-hidden="true" />,
+});
 
 export default function Home() {
   const {
@@ -83,6 +83,9 @@ export default function Home() {
     geoFilterPicking,
     geoFilterRadiusM,
     amenityFilters,
+    amenityVersion,
+    amenityErrors,
+    retryAmenity,
     incidents,
     trafficSpeeds,
     travelTimes,
@@ -98,6 +101,13 @@ export default function Home() {
     news,
     notificationPrefs,
     onlineSourceCount,
+    parkPhotosError,
+    parkPhotosStatus,
+    parks,
+    parksError,
+    parksStatus,
+    retryParkPhotos,
+    retryParks,
     pickGeoFilterCenter,
     pickMrtStation,
     resetMrtRoute,
@@ -136,6 +146,15 @@ export default function Home() {
   } = useDashboardState();
 
   const [selectedExpressway, setSelectedExpressway] = useState<string>("ALL");
+  const forecastGeometry = useForecastGeometry();
+
+  // Search entries only exist for loaded layers (hidden layers were never
+  // searchable); the version changes when any amenity bundle arrives.
+  const placeSearchResults = useMemo(() => {
+    // Rebuild when any amenity layer finishes loading.
+    void amenityVersion;
+    return [...buildAmenitySearchResults(), ...(parks?.searchResults ?? [])];
+  }, [amenityVersion, parks]);
 
   const signalDigest = useMemo(
     () => buildSignalDigest({ trainAlerts, incidents, weather, weatherAlerts }),
@@ -315,10 +334,10 @@ export default function Home() {
     () =>
       [
         ...mrtStationsInRadius,
-        ...withinRadius(PLACE_SEARCH_RESULTS, geoFilter, (result) => [result.lng, result.lat]),
+        ...withinRadius(placeSearchResults, geoFilter, (result) => [result.lng, result.lat]),
         ...buildBusStopSearchResults(busStops),
       ].filter((result) => isSearchResultShown(result, sensorVisibility, amenityFilters)),
-    [amenityFilters, busStops, geoFilter, mrtStationsInRadius, sensorVisibility],
+    [amenityFilters, busStops, geoFilter, mrtStationsInRadius, placeSearchResults, sensorVisibility],
   );
   const mrtRouterStations = useMemo(() => {
     if (!geoFilter) return MRT_STATION_NAMES;
@@ -328,6 +347,9 @@ export default function Home() {
   const searchScope = geoFilter
     ? `${formatRadius(geoFilter.radiusM)} radius`
     : undefined;
+  const failedAmenityType = (Object.keys(amenityErrors) as AmenityType[]).find(
+    (type) => sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
+  );
   const signalToneClass = (tone: "danger" | "warning" | "info" | "muted") =>
     tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : tone === "info" ? "text-info" : "text-muted";
   const radiusFilterPanel = (
@@ -389,6 +411,63 @@ export default function Home() {
           className="border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
           {error}
+        </div>
+      ) : null}
+
+      {failedAmenityType ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
+        >
+          <span>{amenityErrors[failedAmenityType]}</span>
+          <button
+            type="button"
+            onClick={() => retryAmenity(failedAmenityType)}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {forecastGeometry.status === "error" ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
+        >
+          <span>Weather area outlines could not load. {forecastGeometry.error}</span>
+          <button
+            type="button"
+            onClick={forecastGeometry.retry}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      {sensorVisibility.parks && (parksStatus === "error" || parkPhotosStatus === "error") ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
+        >
+          <span>
+            {parksStatus === "error"
+              ? "Park geometry could not load."
+              : "Park photos could not load."}
+            {parksStatus === "error" && parksError ? ` ${parksError}` : null}
+            {parksStatus !== "error" && parkPhotosError ? ` ${parkPhotosError}` : null}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (parksStatus === "error") retryParks();
+              if (parkPhotosStatus === "error") retryParkPhotos();
+            }}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Retry
+          </button>
         </div>
       ) : null}
 
@@ -454,6 +533,7 @@ export default function Home() {
               rainOverlay={rainOverlay}
               sensorVisibility={sensorVisibility}
               amenityFilters={amenityFilters}
+              parks={parks}
               onStopClick={(stop) => {
                 handleSelectStop(stop);
                 setMobileTab("transit");
@@ -501,7 +581,7 @@ export default function Home() {
                   // the searched place is actually drawn when we get there.
                   revealAmenity({ type: result.type as AmenityType, id: result.id });
                 } else if (result.type === "park") {
-                  const park = PARKS_GEOJSON.features.find(
+                  const park = parks?.geojson.features.find(
                     (feature) => `park:${feature.properties.name}` === result.id,
                   );
                   if (park) setSelectedPark(park.properties);

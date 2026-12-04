@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useAmenityData } from "@/app/hooks/use-amenity-data";
 import { useBusRoute } from "@/app/hooks/use-bus-route";
 import { useDashboardSources } from "@/app/hooks/use-dashboard-sources";
 import { useMrtRoutePlans, useMrtSelection } from "@/app/hooks/use-mrt-planner";
+import { useParkPhotos } from "@/app/hooks/use-park-photos";
+import { useParksData } from "@/app/hooks/use-parks-data";
 import { usePersistentState } from "@/app/hooks/use-persistent-state";
 import { useWeatherHistory } from "@/app/hooks/use-weather-history";
 import { FLIGHTS_ENABLED } from "@/lib/features";
@@ -18,19 +21,20 @@ import {
   AMENITY_LAYER_BY_TYPE,
   AMENITY_LAYERS,
   coLocatedAmenities,
+  countVisiblePlaces,
   findAmenity,
   parseAmenityFilters,
   passesSubFilter,
-  visiblePlaces,
   type AmenityFilters,
   type AmenityLayerKey,
   type LayerOption,
   type OptionSelection,
 } from "@/lib/amenity-layers";
+import { getAmenityPlace } from "@/lib/amenity-data";
 import { LAYERS, DEFAULT_SENSOR_VISIBILITY, SensorKey } from "@/lib/layers";
 import { MRT_DISPLAY_LINE_COUNT } from "@/lib/mrt-network";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/lib/notifications";
-import { PARKS_GEOJSON } from "@/lib/data/parks";
+import { PARK_AREA_COUNT } from "@/lib/generated/park-stats";
 import {
   AMENITY_FILTERS_KEY,
   GEO_FILTER_CENTER_KEY,
@@ -76,12 +80,6 @@ export type AmenitySelectionTarget = { type: AmenityType; id: string };
 
 const NO_AMENITY_FILTERS: AmenityFilters = {};
 
-// Only park polygons count toward the "Parks" layer; filtering them once
-// keeps a radius-slider drag from re-walking connectors and trails too.
-const PARK_FEATURES = PARKS_GEOJSON.features.filter(
-  (feature) => feature.properties.kind === "park",
-);
-
 export function useDashboardState() {
   // Declared before the sources: carparks and EV chargers only load while
   // their layer is on.
@@ -92,6 +90,15 @@ export function useDashboardState() {
     DEFAULT_SENSOR_VISIBILITY,
     (stored) => parseSensorVisibility(stored, DEFAULT_SENSOR_VISIBILITY),
   );
+  // Park geometry and photos are large and no default-on layer needs them;
+  // fetch on the first enable and cache the promise at module level.
+  const parks = useParksData(sensorVisibility.parks);
+  const parkPhotos = useParkPhotos(sensorVisibility.parks);
+  const enabledAmenityTypes = useMemo(
+    () => AMENITY_LAYERS.filter((amenity) => sensorVisibility[amenity.layer]).map((amenity) => amenity.type),
+    [sensorVisibility],
+  );
+  const amenityData = useAmenityData(enabledAmenityTypes);
   // Also declared before the sources: browser alerts need background polling.
   const [notificationPrefs, setNotificationPrefs] = usePersistentState(
     NOTIFICATION_PREFS_KEY,
@@ -198,8 +205,12 @@ export function useDashboardState() {
     [data.trafficSpeeds, geoFilter],
   );
   const parkCount = useMemo(
-    () => featuresTouchingRadius(PARK_FEATURES, geoFilter).length,
-    [geoFilter],
+    // Before the geometry loads, the generated total is the count for every
+    // park area. Once loaded, the radius filter (if any) applies as before.
+    () => parks.data
+      ? featuresTouchingRadius(parks.data.parkFeatures, geoFilter).length
+      : PARK_AREA_COUNT,
+    [geoFilter, parks.data],
   );
   const carparks = useMemo(
     () => withinRadius(data.carparks, geoFilter, (c) => [c.lng, c.lat]),
@@ -226,11 +237,7 @@ export function useDashboardState() {
       Object.fromEntries(
         AMENITY_LAYERS.map((amenity) => [
           amenity.layer,
-          withinRadius(
-            [...visiblePlaces(amenity, amenityFilters)],
-            geoFilter,
-            (place) => [place.lng, place.lat],
-          ).length,
+          countVisiblePlaces(amenity, amenityFilters, geoFilter),
         ]),
       ) as Record<AmenityLayerKey, number>,
     [geoFilter, amenityFilters],
@@ -257,12 +264,12 @@ export function useDashboardState() {
   }, []);
   const selectedPark = useMemo(
     () =>
-      PARKS_GEOJSON.features.find(
+      parks.data?.geojson.features.find(
         (feature) =>
           `${feature.properties.kind}:${feature.properties.name}` ===
           selectedParkId,
       )?.properties ?? null,
-    [selectedParkId],
+    [parks.data, selectedParkId],
   );
   const selectPark = useCallback(
     (feature: {
@@ -296,7 +303,7 @@ export function useDashboardState() {
     (target: AmenitySelectionTarget) => {
       selectAmenity(target);
       const amenity = AMENITY_LAYER_BY_TYPE.get(target.type);
-      const place = amenity?.byId.get(target.id);
+      const place = getAmenityPlace(target.type, target.id);
       if (!amenity || !place) return;
       setSensorVisibility((previous) => ({ ...previous, [amenity.layer]: true }));
       const option = amenity.filter?.of(place);
@@ -480,6 +487,10 @@ export function useDashboardState() {
     geoFilterPicking,
     geoFilterRadiusM,
     amenityFilters,
+    amenityVersion: amenityData.version,
+    amenityStatuses: amenityData.statuses,
+    amenityErrors: amenityData.errors,
+    retryAmenity: amenityData.retry,
     applySharedView,
     clearGeoFilter,
     pickGeoFilterCenter,
@@ -506,6 +517,13 @@ export function useDashboardState() {
     selectedCamera,
     selectedFlight,
     selectedPark,
+    parks: parks.data,
+    parksStatus: parks.status,
+    parksError: parks.error,
+    retryParks: parks.retry,
+    parkPhotosStatus: parkPhotos.status,
+    parkPhotosError: parkPhotos.error,
+    retryParkPhotos: parkPhotos.retry,
     selectedStop: busRoute.selectedStop,
     disruptedMrtLines,
     trainAlerts: data.trainAlerts,

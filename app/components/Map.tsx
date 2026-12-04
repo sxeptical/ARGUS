@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
 // MapLibre v6 is ESM-only and requires a namespace import.
 import * as maplibregl from "maplibre-gl";
 import { setWorkerUrl } from "maplibre-gl";
@@ -8,6 +9,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // scripts/copy-maplibre-worker.mjs copies it here via predev/prebuild.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 import type { MrtRouteSegment } from "@/lib/mrt-routing";
+import { EMPTY_MRT_ROUTE_SEGMENTS, type MapSearchTarget } from "@/app/components/map-types";
 import { MRT_DISPLAY_LINE_STATIONS } from "@/lib/mrt-network";
 import {
   buildBusRouteGeoJson,
@@ -53,8 +55,9 @@ import {
   type AmenityFilters,
   type AmenityLayer,
 } from "@/lib/amenity-layers";
-import { PARK_LABELS_GEOJSON, PARKS_GEOJSON } from "@/lib/data/parks";
-import { FORECAST_AREA_GEOMETRY_BY_NAME } from "@/lib/data/forecast-areas-geometry";
+import { getAmenityPlace, getAmenityPlaces, getAmenitySnapshot, subscribeAmenities } from "@/lib/amenity-data";
+import { type ParksData } from "@/lib/data/parks";
+import { getForecastAreaGeometryMap } from "@/lib/data/forecast-areas-geometry";
 import { describeParkFeature, PARK_KIND_TITLE } from "@/lib/parks";
 import { photosForPark } from "@/lib/park-photos";
 import { LAYER_BY_KEY, type SensorKey } from "@/lib/layers";
@@ -82,12 +85,6 @@ import type {
 
 export type { BusRouteOverlay };
 
-export type MapSearchTarget = {
-  lat: number;
-  lng: number;
-  zoom: number;
-};
-
 type MapProps = {
   busStops: BusStop[];
   /**
@@ -114,6 +111,8 @@ type MapProps = {
   sensorVisibility: Record<SensorKey, boolean>;
   /** Sub-filter selections (gym brands, school levels, ...) per amenity. */
   amenityFilters?: AmenityFilters;
+  /** Park geometry bundle, or null while it is still loading. */
+  parks?: ParksData | null;
   searchTarget?: MapSearchTarget | null;
   initialCamera?: MapCameraView | null;
   onCameraChange?: (camera: MapCameraView) => void;
@@ -203,6 +202,8 @@ type MapCamera = {
 let carriedCamera: MapCamera | null = null;
 
 const NO_AMENITY_FILTERS: AmenityFilters = {};
+
+const EMPTY_FEATURE_COLLECTION = { type: "FeatureCollection" as const, features: [] };
 
 /**
  * One amenity's points, after its sub-filter and the radius filter. The radius
@@ -358,8 +359,6 @@ function softenLightBasemap(map: maplibregl.Map): void {
 }
 
 const MRT_LINES = mrtLinesData as MRTGeoJson;
-/** Stable empty array so an unplanned route does not retrigger map effects. */
-export const EMPTY_MRT_ROUTE_SEGMENTS: MrtRouteSegment[] = [];
 const EMPTY_DISRUPTED_MRT_LINES: ReadonlyArray<string> = [];
 const ROUTE_FOCUS_SCRIM_OPACITY = 0.72;
 // Mirrors routeStationKeys in lib/map-geometry.
@@ -451,7 +450,7 @@ function buildRainPatchesGeoJson(
   return {
     type: "FeatureCollection" as const,
     features: overlay.areas.flatMap((area) => {
-      const geometry = FORECAST_AREA_GEOMETRY_BY_NAME.get(area.name.toLowerCase());
+      const geometry = getForecastAreaGeometryMap()?.get(area.name.toLowerCase());
       if (!geometry) return [];
       const resolved = geoFilter ? clipGeometryToRadius(geoFilter, geometry) : geometry;
       if (!resolved) return [];
@@ -483,7 +482,7 @@ function buildRainLabelsGeoJson(
     features: overlay.areas.flatMap((area) => {
       let coordinates: [number, number] = [area.lng, area.lat];
       if (geoFilter) {
-        const geometry = FORECAST_AREA_GEOMETRY_BY_NAME.get(area.name.toLowerCase());
+        const geometry = getForecastAreaGeometryMap()?.get(area.name.toLowerCase());
         if (geometry) {
           const clipped = clipGeometryToRadius(geoFilter, geometry);
           if (!clipped) return [];
@@ -724,22 +723,26 @@ function filterMrtStations(
 }
 
 /** Static point layers (park labels and amenities) inside the radius. */
-function filterPointFeatures<C extends { features: Array<{ geometry: { type: "Point"; coordinates: number[] } }> }>(
+function filterPointFeatures<C extends { features: ReadonlyArray<{ geometry: { type: "Point"; coordinates: number[] } }> }>(
   collection: C,
   filter: GeoFilter | null,
 ): C {
-  return filter ? { ...collection, features: featuresTouchingRadius(collection.features, filter) } : collection;
+  return filter ? { ...collection, features: featuresTouchingRadius(collection.features as Array<C["features"][number]>, filter) } : collection;
 }
 
-function filterParks(filter: GeoFilter | null) {
-  if (!filter) return PARKS_GEOJSON;
-  const features = PARKS_GEOJSON.features.flatMap((feature) => {
+const EMPTY_PARKS_GEOJSON: ParksGeoJson = { type: "FeatureCollection", features: [] };
+const EMPTY_PARK_LABELS = { type: "FeatureCollection" as const, features: [] as ParksData["labels"]["features"] };
+
+function filterParks(filter: GeoFilter | null, parks: ParksData | null) {
+  if (!parks) return EMPTY_PARKS_GEOJSON;
+  if (!filter) return parks.geojson;
+  const features = parks.geojson.features.flatMap((feature) => {
     const geometry = clipGeometryToRadius(filter, feature.geometry);
     return geometry
       ? [{ ...feature, geometry: geometry as ParksGeoJson["features"][number]["geometry"] }]
       : [];
   });
-  return { ...PARKS_GEOJSON, features };
+  return { ...parks.geojson, features };
 }
 
 /** Push one amenity's points (sub-filter + radius filter) to its source. */
@@ -941,6 +944,7 @@ function useMapController({
   theme = "dark",
   sensorVisibility,
   amenityFilters = NO_AMENITY_FILTERS,
+  parks = null,
   onStopClick,
   onCameraClick,
   onFlightClick,
@@ -991,6 +995,7 @@ function useMapController({
   const rainOverlayRef = useRef<RainOverlay | null>(rainOverlay);
   const sensorVisibilityRef = useRef(sensorVisibility);
   const amenityFiltersRef = useRef(amenityFilters);
+  const parksRef = useRef<ParksData | null>(parks);
   const geoFilterRef = useRef<GeoFilter | null>(geoFilter);
   const disruptedMrtLinesRef = useRef<ReadonlyArray<string>>(disruptedMrtLines);
   const geoFilterPickingRef = useRef(geoFilterPicking);
@@ -1004,6 +1009,10 @@ function useMapController({
   const dirtyAmenityLayersRef = useRef<Set<string>>(new Set());
   const previousAmenityFiltersRef = useRef<AmenityFilters>(amenityFilters);
   const previousGeoFilterRef = useRef<GeoFilter | null>(geoFilter);
+  const amenitySnapshot = useSyncExternalStore(subscribeAmenities, getAmenitySnapshot, getAmenitySnapshot);
+  // WeatherPanel normally starts this fetch; also subscribe here so an
+  // already-open rain overlay is redrawn when the polygons arrive.
+  const forecastGeometry = useForecastGeometry();
   const [mapInitError, setMapInitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1062,10 +1071,14 @@ function useMapController({
         ?.setData(clipMrtLines(MRT_LINES, geoFilter));
       (map.getSource("mrt-stations") as maplibregl.GeoJSONSource | undefined)
         ?.setData(filterMrtStations(MRT_STATION_GEOJSON, geoFilter));
-      (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
-        ?.setData(filterParks(geoFilter));
-      (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
-        ?.setData(filterPointFeatures(PARK_LABELS_GEOJSON, geoFilter));
+      // Parks are off on first load and their geometry is lazy; don't walk
+      // ~1.2 MB of polygons on every radius slider tick while hidden.
+      if (sensorVisibilityRef.current.parks && parksRef.current) {
+        (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
+          ?.setData(filterParks(geoFilter, parksRef.current));
+        (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
+          ?.setData(filterPointFeatures(parksRef.current.labels, geoFilter));
+      }
       (map.getSource("rain-areas") as maplibregl.GeoJSONSource | undefined)
         ?.setData(buildRainPatchesGeoJson(rainOverlayRef.current, geoFilter));
       (map.getSource("rain-area-labels") as maplibregl.GeoJSONSource | undefined)
@@ -1078,6 +1091,33 @@ function useMapController({
       }
     };
   }, [geoFilter]);
+
+  // Park geometry arrives after the initial layer setup; fill its sources when
+  // it does. While the layer is hidden the sources stay empty until first show.
+  useEffect(() => {
+    parksRef.current = parks;
+    const map = mapRef.current;
+    if (!map || !sensorVisibilityRef.current.parks) return;
+    (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
+      ?.setData(filterParks(geoFilterRef.current, parks));
+    (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
+      ?.setData(filterPointFeatures(parks?.labels ?? EMPTY_PARK_LABELS, geoFilterRef.current));
+  }, [parks]);
+
+  // A layer's records just arrived: fill it if visible, otherwise defer until
+  // the layer is first shown (hidden layers keep empty MapLibre sources).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    for (const amenity of AMENITY_LAYERS) {
+      if (!sensorVisibilityRef.current[amenity.layer] || !getAmenityPlaces(amenity.type)) {
+        dirtyAmenityLayersRef.current.add(amenity.layer);
+        continue;
+      }
+      setAmenitySourceData(map, amenity, amenityFiltersRef.current, geoFilterRef.current);
+      dirtyAmenityLayersRef.current.delete(amenity.layer);
+    }
+  }, [amenitySnapshot.version]);
 
   // Amenities depend on both the radius and their own sub-filter. Rebuild only
   // the layers whose selection (or the radius) changed, and defer hidden
@@ -1151,6 +1191,14 @@ function useMapController({
     setLayerVisibility("pcn-casing-layer", sensorVisibility.parks);
     setLayerVisibility("pcn-lines-layer", sensorVisibility.parks);
     setLayerVisibility("trails-lines-layer", sensorVisibility.parks);
+    // Fill the park sources on first show; the geometry load may have
+    // finished while the layer was hidden.
+    if (sensorVisibility.parks && parksRef.current) {
+      (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
+        ?.setData(filterParks(geoFilterRef.current, parksRef.current));
+      (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
+        ?.setData(filterPointFeatures(parksRef.current.labels, geoFilterRef.current));
+    }
     setLayerVisibility("incidents-point-layer", sensorVisibility.incidents);
     setLayerVisibility("traffic-speeds-casing-layer", sensorVisibility.trafficSpeeds);
     setLayerVisibility("traffic-speeds-line-layer", sensorVisibility.trafficSpeeds);
@@ -1167,11 +1215,8 @@ function useMapController({
       const { layer } = amenity;
       setLayerVisibility(`${layer}-point-layer`, sensorVisibility[layer]);
       setLayerVisibility(`${layer}-label-layer`, sensorVisibility[layer]);
-      // A sub-filter change while hidden was deferred; catch it up on show.
-      if (
-        sensorVisibility[layer] &&
-        dirtyAmenityLayersRef.current.has(layer)
-      ) {
+      // A visible layer may have loaded while hidden; fill it now.
+      if (sensorVisibility[layer] && getAmenityPlaces(amenity.type)) {
         setAmenitySourceData(
           map,
           amenity,
@@ -1500,7 +1545,7 @@ function useMapController({
     const amenityHandlers = (amenity: AmenityLayer) => ({
       onEnter: (event: maplibregl.MapLayerMouseEvent) => {
         const id = event.features?.[0]?.properties?.id;
-        const place = typeof id === "string" ? amenity.byId.get(id) : undefined;
+        const place = typeof id === "string" ? getAmenityPlace(amenity.type, id) : null;
         if (!place) return;
         showHoverPopup(
           event.lngLat,
@@ -2331,14 +2376,17 @@ function useMapController({
         // Recreation reads as three things: park areas (filled + outlined),
         // park connectors (solid island-wide paths) and trails (dashed paths
         // inside parks, from street zoom). Big parks are labelled first.
-        const parksVisibility = sensorVisibilityRef.current.parks ? "visible" : "none";
-        map.addSource("parks-data", { type: "geojson", data: filterParks(geoFilterRef.current) });
+        // Geometry is lazy: create empty sources and fill on first show.
+        const parksVisible = sensorVisibilityRef.current.parks;
+        const parksVisibility = parksVisible ? "visible" : "none";
+        const initialParks = parksVisible ? parksRef.current : null;
+        map.addSource("parks-data", { type: "geojson", data: filterParks(geoFilterRef.current, initialParks) });
         map.addLayer({ id: "parks-fill-layer", type: "fill", source: "parks-data", filter: ["==", ["get", "kind"], "park"], layout: { visibility: parksVisibility }, paint: { "fill-color": MAP_COLORS.park, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.24, 15, 0.14] } });
         map.addLayer({ id: "parks-outline-layer", type: "line", source: "parks-data", filter: ["==", ["get", "kind"], "park"], layout: { visibility: parksVisibility }, paint: { "line-color": MAP_COLORS.park, "line-width": 0.8, "line-opacity": 0.6 } });
         map.addLayer({ id: "trails-lines-layer", type: "line", source: "parks-data", minzoom: 12, filter: ["==", ["get", "kind"], "trail"], layout: { visibility: parksVisibility, "line-cap": "round", "line-join": "round" }, paint: { "line-color": MAP_COLORS.trail, "line-width": 1.2, "line-opacity": 0.85, "line-dasharray": [1.6, 1.4] } });
         map.addLayer({ id: "pcn-casing-layer", type: "line", source: "parks-data", filter: ["==", ["get", "kind"], "pcn"], layout: { visibility: parksVisibility, "line-cap": "round", "line-join": "round" }, paint: { "line-color": MAP_COLORS.paper, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 5], "line-opacity": 0.7 } });
         map.addLayer({ id: "pcn-lines-layer", type: "line", source: "parks-data", filter: ["==", ["get", "kind"], "pcn"], layout: { visibility: parksVisibility, "line-cap": "round", "line-join": "round" }, paint: { "line-color": MAP_COLORS.parkConnector, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.6, 15, 3] } });
-        map.addSource("park-labels", { type: "geojson", data: filterPointFeatures(PARK_LABELS_GEOJSON, geoFilterRef.current) });
+        map.addSource("park-labels", { type: "geojson", data: filterPointFeatures(initialParks?.labels ?? EMPTY_PARK_LABELS, geoFilterRef.current) });
         map.addLayer({ id: "parks-label-layer", type: "symbol", source: "park-labels", minzoom: 10.5, layout: {
           visibility: parksVisibility,
           // Only parks of 40 ha+ until street zoom, so the island view isn't a wall of names.
@@ -2627,15 +2675,21 @@ function useMapController({
           registerLayerMouseListener(map, "mouseleave", "taxis-clusters-layer", handleInteractiveLayerLeave),
         );
         // Amenities are added in registry order, so later entries draw on top.
+        // Only a visible layer is seeded; hidden layers get an empty source and
+        // are filled the first time they are shown.
         for (const amenity of AMENITY_LAYERS) {
           const sourceId = `${amenity.layer}-data`;
           const pointLayerId = `${amenity.layer}-point-layer`;
-          const visibility = sensorVisibilityRef.current[amenity.layer] ? "visible" : "none";
+          const visible = sensorVisibilityRef.current[amenity.layer];
+          const visibility = visible ? "visible" : "none";
           const color: maplibregl.DataDrivenPropertyValueSpecification<string> = ["case", ["get", "muted"], MAP_COLORS.muted, amenity.color];
           // Dense layers start later and smaller so they do not flood the map.
           const pointsFrom = amenity.minZoom?.points;
           const { onEnter, onClick } = amenityHandlers(amenity);
-          map.addSource(sourceId, { type: "geojson", data: buildAmenityGeoJson(amenity, amenityFiltersRef.current, geoFilterRef.current) });
+          const initialData = visible && getAmenityPlaces(amenity.type)
+            ? buildAmenityGeoJson(amenity, amenityFiltersRef.current, geoFilterRef.current)
+            : EMPTY_FEATURE_COLLECTION;
+          map.addSource(sourceId, { type: "geojson", data: initialData });
           map.addLayer({ id: pointLayerId, type: "circle", source: sourceId, ...(pointsFrom === undefined ? {} : { minzoom: pointsFrom }), layout: { visibility }, paint: {
             "circle-color": color,
             "circle-radius": pointsFrom === undefined ? ["interpolate", ["linear"], ["zoom"], 10, 3.5, 15, 7] : ["interpolate", ["linear"], ["zoom"], pointsFrom, 2.5, 15, 5.5],
@@ -3041,7 +3095,7 @@ function useMapController({
       | maplibregl.GeoJSONSource
       | undefined;
     labelSource?.setData(buildRainLabelsGeoJson(rainOverlay, geoFilterRef.current));
-  }, [rainOverlay]);
+  }, [rainOverlay, forecastGeometry.map]);
 
   return { containerRef, mapInitError };
 }

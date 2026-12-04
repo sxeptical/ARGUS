@@ -79,6 +79,16 @@ for (const lengthThreshold of thresholds) for (const trailTolerance of tolerance
   const bytes = Buffer.byteLength(JSON.stringify(output));
   if (bytes <= 2_000_000) break;
 }
+// Seven decimals is about 1 cm, far below the source precision that matters
+// for a park boundary, and keeps the committed bundle compact. Earlier
+// rounding was five or six decimals, but that nudged two park area labels by
+// 0.1 ha; seven preserves every displayed acreage.
+const roundCoordinate = (value) => Math.round(value * 1e7) / 1e7;
+const roundGeometry = (value) =>
+  value.map((item) => (Array.isArray(item) ? roundGeometry(item) : roundCoordinate(item)));
+for (const feature of output.features) {
+  feature.geometry.coordinates = roundGeometry(feature.geometry.coordinates);
+}
 const serialized = JSON.stringify(output);
 const bytes = Buffer.byteLength(serialized);
 const counts = Object.fromEntries(["park", "pcn", "trail"].map((kind) => [kind, output.features.filter((f) => f.properties.kind === kind).length]));

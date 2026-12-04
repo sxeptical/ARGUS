@@ -2,6 +2,7 @@ import type { SourceStatus } from "@/app/hooks/use-dashboard-sources";
 import TerminalPanel from "@/app/components/TerminalPanel";
 import { MiniTrend, summarizeValues } from "@/app/components/trend";
 import { usePersistentState } from "@/app/hooks/use-persistent-state";
+import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
 import {
   PM25_BANDS,
   PSI_BANDS,
@@ -144,11 +145,13 @@ export default function WeatherPanel({
     parseStoredBoolean,
   );
   const [rainExpanded, setRainExpanded] = useState(false);
+  const forecastGeometry = useForecastGeometry();
 
-  const rainMapData = useMemo(
-    () => buildRainMapData(rainWindow, storms, weather.rainOutlook, geoFilter),
-    [rainWindow, storms, weather.rainOutlook, geoFilter],
-  );
+  const rainMapData = useMemo(() => {
+    // buildRainMapData reads the module-level geometry map; recompute when it lands.
+    void forecastGeometry.map;
+    return buildRainMapData(rainWindow, storms, weather.rainOutlook, geoFilter);
+  }, [rainWindow, storms, weather.rainOutlook, geoFilter, forecastGeometry.map]);
   const showRainOnMap = rainExpanded || rainPinned;
 
   useEffect(() => {

@@ -5,7 +5,7 @@
  */
 import { FALLBACK_FORECAST_AREAS } from "@/lib/data/forecast-areas";
 import {
-  FORECAST_AREA_GEOMETRY_BY_NAME,
+  getForecastAreaGeometryMap,
   type ForecastAreaGeometry,
 } from "@/lib/data/forecast-areas-geometry";
 import { clipGeometryToRadius, distanceM, type GeoFilter } from "@/lib/geo-filter";
@@ -95,14 +95,31 @@ export type MinimapAreaDot = {
   readonly active: RainMapAreaPoint | null;
 };
 
-const BASE_AREA_PATCHES = FALLBACK_FORECAST_AREAS.map((area) => {
-  const geometry = FORECAST_AREA_GEOMETRY_BY_NAME.get(area.name.toLowerCase());
-  return {
-    ...area,
-    ...projectToMinimap(area.lat, area.lng),
-    svgPath: geometry ? geometryToSvgPath(geometry) : "",
+const BASE_AREA_PATCHES = (() => {
+  let cachedMap: ReadonlyMap<string, ForecastAreaGeometry> | null | undefined;
+  let cachedPatches: Array<{
+    name: string;
+    lat: number;
+    lng: number;
+    x: number;
+    y: number;
+    svgPath: string;
+  }> = [];
+  return () => {
+    const geometryMap = getForecastAreaGeometryMap();
+    if (cachedMap === geometryMap) return cachedPatches;
+    cachedMap = geometryMap;
+    cachedPatches = FALLBACK_FORECAST_AREAS.map((area) => {
+      const geometry = geometryMap?.get(area.name.toLowerCase());
+      return {
+        ...area,
+        ...projectToMinimap(area.lat, area.lng),
+        svgPath: geometry ? geometryToSvgPath(geometry) : "",
+      };
+    });
+    return cachedPatches;
   };
-});
+})();
 
 const AREA_BY_LOWER = new Map(
   FALLBACK_FORECAST_AREAS.map((area) => [area.name.toLowerCase(), area]),
@@ -122,7 +139,7 @@ export function areaTouchesGeoFilter(
   geoFilter: GeoFilter | null | undefined,
 ): boolean {
   if (!geoFilter) return true;
-  const geometry = FORECAST_AREA_GEOMETRY_BY_NAME.get(areaName.toLowerCase());
+  const geometry = getForecastAreaGeometryMap()?.get(areaName.toLowerCase());
   if (geometry) {
     return clipGeometryToRadius(geoFilter, geometry) !== null;
   }
@@ -159,7 +176,7 @@ export function buildRainMapData(
   const inRadiusByLower = new Map<string, boolean>();
   let inRadiusCount = 0;
 
-  for (const area of BASE_AREA_PATCHES) {
+  for (const area of BASE_AREA_PATCHES()) {
     const inside = areaTouchesGeoFilter(area.name, area.lat, area.lng, geoFilter);
     inRadiusByLower.set(area.name.toLowerCase(), inside);
     if (inside) inRadiusCount += 1;
@@ -178,7 +195,7 @@ export function buildRainMapData(
     const lightningTone: RainMapTone =
       (storms.lightning?.groundStrikes ?? 0) > 0 ? "danger" : "warning";
 
-    for (const area of BASE_AREA_PATCHES) {
+    for (const area of BASE_AREA_PATCHES()) {
       const key = area.name.toLowerCase();
       if (!inRadiusByLower.get(key)) continue;
       const hasLightning = lightningSet.has(key);
@@ -213,7 +230,7 @@ export function buildRainMapData(
         entry.forecast,
       ]),
     );
-    for (const area of BASE_AREA_PATCHES) {
+    for (const area of BASE_AREA_PATCHES()) {
       const key = area.name.toLowerCase();
       if (!inRadiusByLower.get(key)) continue;
       const forecast = forecastByName.get(key);
@@ -230,7 +247,7 @@ export function buildRainMapData(
     }
   }
 
-  const dots: MinimapAreaDot[] = BASE_AREA_PATCHES.map((area) => {
+  const dots: MinimapAreaDot[] = BASE_AREA_PATCHES().map((area) => {
     const key = area.name.toLowerCase();
     return {
       name: area.name,
