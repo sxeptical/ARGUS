@@ -80,8 +80,11 @@ export default function Home() {
     amenityFilters,
     amenityVersion,
     amenityErrors,
+    amenityIndexError,
+    amenityIndexStatus,
     amenityStatuses,
     retryAmenity,
+    retryAmenityIndex,
     incidents,
     trafficSpeeds,
     travelTimes,
@@ -436,6 +439,32 @@ export default function Home() {
           className="border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
           {error}
+        </div>
+      ) : null}
+
+      {amenityIndexStatus === "error" ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
+        >
+          <span>
+            Amenity counts and marker positions could not load
+            {amenityIndexError ? `: ${amenityIndexError}` : "."}
+          </span>
+          <button
+            type="button"
+            onClick={retryAmenityIndex}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Reload page
+          </button>
         </div>
       ) : null}
 

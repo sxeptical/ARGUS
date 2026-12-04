@@ -32,6 +32,7 @@ import {
   countVisiblePlaces,
   getAmenityIndexSnapshot,
   loadAmenityIndex,
+  retryAmenityIndex,
   subscribeAmenityIndex,
 } from "@/lib/amenity-index";
 import { getAmenityPlace } from "@/lib/amenity-data";
@@ -163,11 +164,16 @@ export function useDashboardState() {
   // Radius counts need the per-place index, but totals and chip counts do not.
   // Only import it when a radius is actually active; a failed import is
   // retried the next time the radius changes.
-  const amenityIndexVersion = useSyncExternalStore(
+  const amenityIndexSnapshot = useSyncExternalStore(
     subscribeAmenityIndex,
     getAmenityIndexSnapshot,
     getAmenityIndexSnapshot,
-  ).version;
+  );
+  const amenityIndexVersion = amenityIndexSnapshot.version;
+  const amenityIndexFailed = amenityIndexSnapshot.status === "error";
+  const retryAmenityIndexData = useCallback(() => {
+    void retryAmenityIndex().catch(() => undefined);
+  }, []);
   useEffect(() => {
     if (geoFilter) void loadAmenityIndex().catch(() => undefined);
   }, [geoFilter]);
@@ -268,11 +274,12 @@ export function useDashboardState() {
       return Object.fromEntries(
         AMENITY_LAYERS.map((amenity) => [
           amenity.layer,
-          countVisiblePlaces(amenity, amenityFilters, geoFilter) ?? "…",
+          countVisiblePlaces(amenity, amenityFilters, geoFilter) ??
+            (amenityIndexFailed ? "—" : "…"),
         ]),
       ) as Record<AmenityLayerKey, number | string>;
     },
-    [geoFilter, amenityFilters, amenityIndexVersion],
+    [amenityIndexFailed, geoFilter, amenityFilters, amenityIndexVersion],
   );
 
   const selectedCamera = useMemo(
@@ -521,9 +528,12 @@ export function useDashboardState() {
     geoFilterRadiusM,
     amenityFilters,
     amenityVersion: amenityData.version,
+    amenityIndexError: amenityIndexSnapshot.error,
+    amenityIndexStatus: amenityIndexSnapshot.status,
     amenityStatuses: amenityData.statuses,
     amenityErrors: amenityData.errors,
     retryAmenity: amenityData.retry,
+    retryAmenityIndex: retryAmenityIndexData,
     applySharedView,
     clearGeoFilter,
     pickGeoFilterCenter,
