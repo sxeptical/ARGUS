@@ -156,7 +156,10 @@ function errorMessage(error: unknown, type: AmenityType): string {
 }
 
 /** Fetch and cache one layer's records. A rejected promise is retried later. */
-export function loadAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<AmenityPlace>> {
+export function loadAmenityPlaces(
+  type: AmenityType,
+  loadIndex: () => Promise<unknown> = loadAmenityIndex,
+): Promise<ReadonlyArray<AmenityPlace>> {
   const current = states[type];
   if (current.status === "ready" && current.places) return Promise.resolve(current.places);
   const running = inflight.get(type);
@@ -167,7 +170,7 @@ export function loadAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<Amen
   // Marker positions and co-located groups come from this detail chunk. Start
   // it alongside the records and wait for both, so a layer never publishes
   // places that would be drawn at unshifted coordinates.
-  const indexPromise = loadAmenityIndex();
+  const indexPromise = loadIndex();
   // If the record fetch fails first, this rejection is still handled here;
   // the combined promise below reports it if the index is what failed.
   indexPromise.catch(() => undefined);

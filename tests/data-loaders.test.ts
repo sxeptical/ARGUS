@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { getAmenitySnapshot, loadAmenityPlaces, retryAmenityPlaces } from "@/lib/amenity-data";
+import {
+  getAmenityPlaces,
+  getAmenitySnapshot,
+  loadAmenityPlaces,
+  retryAmenityPlaces,
+} from "@/lib/amenity-data";
 import {
   getForecastGeometrySnapshot,
   loadForecastAreaGeometry,
@@ -21,6 +26,7 @@ afterEach(() => {
 const textOf = (path: string) => readFileSync(path, "utf8");
 const parksText = textOf("public/parks-geometry.json");
 const gymsText = textOf("public/gyms.json");
+const pharmaciesText = textOf("public/pharmacies.json");
 const photosText = textOf("public/park-photos.json");
 const forecastText = textOf("public/forecast-areas-geometry.json");
 
@@ -82,6 +88,26 @@ describe("amenity loader", () => {
 
     await loadAmenityPlaces("gym");
     expect(calls).toBe(2);
+  });
+
+  test("does not publish places when the detail index fails", async () => {
+    globalThis.fetch = (async () =>
+      new Response(pharmaciesText, { status: 200 })) as unknown as typeof fetch;
+
+    await expect(
+      loadAmenityPlaces("pharmacy", async () => {
+        throw new Error("chunk 404");
+      }),
+    ).rejects.toThrow("chunk 404");
+
+    expect(getAmenitySnapshot().statuses.pharmacy).toBe("error");
+    expect(getAmenitySnapshot().errors.pharmacy).toContain("chunk 404");
+    expect(getAmenityPlaces("pharmacy")).toBeNull();
+
+    const places = await retryAmenityPlaces("pharmacy");
+    expect(getAmenitySnapshot().statuses.pharmacy).toBe("ready");
+    expect(getAmenityPlaces("pharmacy")).toHaveLength(249);
+    expect(places).toHaveLength(249);
   });
 });
 
