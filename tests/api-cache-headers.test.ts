@@ -2,6 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { GET as getFlights } from "@/app/api/flights/route";
 import { GET as getFeedback } from "@/app/api/feedback/route";
 import { GET as getVersion } from "@/app/api/version/route";
+import { GET as getNews } from "@/app/api/news/route";
+import { GET as getTrainCrowds } from "@/app/api/train-crowds/route";
+import { GET as getWeatherAlerts } from "@/app/api/weather-alerts/route";
 import { GET as getWeather } from "@/app/api/weather/route";
 import { withFetch } from "./helpers/upstream";
 
@@ -150,5 +153,160 @@ describe("shared feed cache headers", () => {
     expect(version.headers.get("Cache-Control")).toBe(
       "no-store, max-age=0, must-revalidate",
     );
+  });
+});
+
+describe("partial feed cache headers", () => {
+  const rss = `<rss><channel><item><title>Singapore news</title><link>https://example.test/a</link><pubDate>Mon, 01 Jan 2026 00:00:00 GMT</pubDate></item></channel></rss>`;
+
+  test("train crowds with missing lines stay no-store", async () => {
+    const originalKey = process.env.LTA_API_KEY;
+    process.env.LTA_API_KEY = "test-lta-key";
+    try {
+      const response = await withFetch(
+        async (input) => {
+          const line = new URL(String(input)).searchParams.get("TrainLine");
+          if (line === "DTL") return new Response("down", { status: 503 });
+          return Response.json({ value: [] });
+        },
+        () =>
+          getTrainCrowds(new Request("https://example.test/api/train-crowds")),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    } finally {
+      if (originalKey === undefined) delete process.env.LTA_API_KEY;
+      else process.env.LTA_API_KEY = originalKey;
+    }
+  });
+
+  test("complete train crowds remain shared", async () => {
+    const originalKey = process.env.LTA_API_KEY;
+    process.env.LTA_API_KEY = "test-lta-key";
+    try {
+      const response = await withFetch(
+        async () => Response.json({ value: [] }),
+        () =>
+          getTrainCrowds(new Request("https://example.test/api/train-crowds")),
+      );
+      expect(response.headers.get("Cache-Control")).toBe(
+        "public, max-age=0, s-maxage=15, stale-while-revalidate=15",
+      );
+    } finally {
+      if (originalKey === undefined) delete process.env.LTA_API_KEY;
+      else process.env.LTA_API_KEY = originalKey;
+    }
+  });
+
+  test("news with a failed feed stays no-store", async () => {
+    const response = await withFetch(
+      async (input) => {
+        if (String(input).includes("channelnewsasia")) {
+          return new Response("down", { status: 503 });
+        }
+        return new Response(rss, {
+          headers: { "content-type": "application/rss+xml" },
+        });
+      },
+      () => getNews(new Request("https://example.test/api/news")),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toHaveLength(1);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  test("complete weather alerts remain shared", async () => {
+    const response = await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("/two-hr-forecast")) {
+          return new Response("down", { status: 503 });
+        }
+        const now = new Date().toISOString();
+        if (url.includes("api=lightning")) {
+          return Response.json({
+            data: {
+              records: [
+                {
+                  datetime: now,
+                  item: {
+                    readings: [
+                      {
+                        location: { latitude: 1.32, longitude: 103.92 },
+                        type: "G",
+                        datetime: now,
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          });
+        }
+        if (url.includes("/rainfall")) {
+          return Response.json({
+            data: {
+              stations: [
+                { id: "S1", location: { latitude: 1.32, longitude: 103.92 } },
+              ],
+              readings: [
+                { timestamp: now, data: [{ stationId: "S1", value: 0 }] },
+              ],
+            },
+          });
+        }
+        return new Response("unexpected", { status: 500 });
+      },
+      () =>
+        getWeatherAlerts(
+          new Request("https://example.test/api/weather-alerts"),
+        ),
+    );
+
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=0, s-maxage=5, stale-while-revalidate=5",
+    );
+  });
+
+  test("complete news remains shared", async () => {
+    const response = await withFetch(
+      async () =>
+        new Response(rss, {
+          headers: { "content-type": "application/rss+xml" },
+        }),
+      () => getNews(new Request("https://example.test/api/news")),
+    );
+
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=0, s-maxage=15, stale-while-revalidate=15",
+    );
+  });
+
+  test("weather alerts with a missing feed stay no-store", async () => {
+    const response = await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("/two-hr-forecast")) {
+          return new Response("down", { status: 503 });
+        }
+        if (url.includes("api=lightning")) {
+          return Response.json({ data: { records: [] } });
+        }
+        if (url.includes("/rainfall")) {
+          return new Response("down", { status: 503 });
+        }
+        return new Response("unexpected", { status: 500 });
+      },
+      () =>
+        getWeatherAlerts(
+          new Request("https://example.test/api/weather-alerts"),
+        ),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ rain: null });
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
 });
