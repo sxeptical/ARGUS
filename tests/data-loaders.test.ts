@@ -101,6 +101,7 @@ describe("amenity loader", () => {
     ).rejects.toThrow("chunk 404");
 
     expect(getAmenitySnapshot().statuses.pharmacy).toBe("error");
+    expect(getAmenitySnapshot().errors.pharmacy).toContain("chunk 404");
     expect(getAmenitySnapshot().errorCauses.pharmacy).toBe("index");
     expect(getAmenityPlaces("pharmacy")).toBeNull();
 

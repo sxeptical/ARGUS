@@ -57,7 +57,6 @@ export type AmenitySnapshot = {
   readonly errorCauses: Readonly<Partial<Record<AmenityType, AmenityErrorCause>>>;
 };
 
-const INDEX_FAILURE_MESSAGE = "Amenity positions could not load.";
 
 const AMENITY_SOURCES = {
   mall: [{ path: "/amenities.json", asset: "amenities" }],
@@ -209,7 +208,7 @@ export function loadAmenityPlaces(
           ...current,
           status: "error",
           cause: "index",
-          error: INDEX_FAILURE_MESSAGE,
+          error: errorMessage(error, type),
           pendingPlaces: pending,
         };
         publish();
@@ -295,7 +294,7 @@ export function loadAmenityPlaces(
         status: "error",
         places: current.places,
         byId: current.byId,
-        error: INDEX_FAILURE_MESSAGE,
+        error: errorMessage(error, type),
         cause: "index",
         pendingPlaces: places,
       };
