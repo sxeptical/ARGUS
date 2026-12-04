@@ -576,5 +576,5 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         ) ?? []
       );
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 10000 },
   );

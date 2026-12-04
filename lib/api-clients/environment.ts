@@ -37,7 +37,7 @@ export const getHeatStress = (signal?: AbortSignal): Promise<HeatStressStation[]
       );
       return normalizeHeatStress(response);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 60000 },
   );
 
 export const getWindStations = (signal?: AbortSignal): Promise<WindStation[]> =>
@@ -63,7 +63,7 @@ export const getWindStations = (signal?: AbortSignal): Promise<WindStation[]> =>
       ]);
       return normalizeWindStations(speed, direction);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 30000 },
   );
 
 export const getTaxiAvailability = (signal?: AbortSignal): Promise<TaxiAvailability> =>
@@ -80,5 +80,5 @@ export const getTaxiAvailability = (signal?: AbortSignal): Promise<TaxiAvailabil
       );
       return normalizeTaxiAvailability(response);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 30000 },
   );

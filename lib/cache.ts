@@ -10,6 +10,8 @@ const MAX_ENTRIES = 500;
 const NEGATIVE_TTL_MS = 10_000;
 /** Upper bound for a negative cache window, including upstream rate limits. */
 const NEGATIVE_TTL_MAX_MS = 60_000;
+/** Upper bound for serving a stale success while a refresh runs. */
+export const MAX_STALE_WHILE_REVALIDATE_MS = 5 * 60 * 1000;
 
 interface CacheEntry {
   readonly value?: unknown;
@@ -30,6 +32,11 @@ export interface CacheGetOptions<A> {
   readonly negativeTtlMs?: number;
   /** Choose a shorter TTL for partial results. */
   readonly ttlForValue?: (value: A) => number;
+  /**
+   * Serve the last success for this many milliseconds after its TTL while a
+   * single background refresh runs. Capped at five minutes. Zero disables it.
+   */
+  readonly staleWhileRevalidateMs?: number;
 }
 
 /** Reject when `signal` aborts without cancelling the shared `promise`. */
@@ -107,33 +114,59 @@ export function createCache() {
           : Promise.resolve(current.value as A);
       }
 
+      // Async wrapper so a producer that throws synchronously still rejects.
+      const start = (): Promise<A> => {
+        const run: Promise<A> = (async () => producer())()
+          .then(
+            (value) => {
+              const entryTtl = options.ttlForValue
+                ? options.ttlForValue(value)
+                : ttlMs;
+              store(key, { failed: false, value, ttlMs: entryTtl });
+              return value;
+            },
+            (error: unknown) => {
+              store(key, {
+                failed: true,
+                error,
+                ttlMs: negativeTtlFor(error, options.negativeTtlMs),
+              });
+              throw error;
+            },
+          )
+          .finally(() => {
+            if (inFlight.get(key) === run) inFlight.delete(key);
+          });
+        inFlight.set(key, run);
+        return run;
+      };
+
+      // Serve a recently expired success immediately and refresh it in the
+      // background. The in-flight entry keeps concurrent callers to one
+      // upstream request, and the bound prevents unbounded stale data.
+      const staleMs = Math.min(
+        Math.max(0, options.staleWhileRevalidateMs ?? 0),
+        MAX_STALE_WHILE_REVALIDATE_MS,
+      );
+      if (current && !current.failed && staleMs > 0) {
+        const age = Date.now() - current.timestamp;
+        if (age >= currentTtl && age < currentTtl + staleMs) {
+          if (!inFlight.has(key)) {
+            // The caller receives the stale value; the refresh must not turn
+            // into an unhandled rejection when it fails.
+            void start().catch(() => undefined);
+          }
+          return waitFor(
+            Promise.resolve(current.value as A),
+            options.signal,
+          );
+        }
+      }
+
       const pending = inFlight.get(key) as Promise<A> | undefined;
       if (pending) return waitFor(pending, options.signal);
 
-      // Async wrapper so a producer that throws synchronously still rejects.
-      const run: Promise<A> = (async () => producer())()
-        .then(
-          (value) => {
-            const entryTtl = options.ttlForValue
-              ? options.ttlForValue(value)
-              : ttlMs;
-            store(key, { failed: false, value, ttlMs: entryTtl });
-            return value;
-          },
-          (error: unknown) => {
-            store(key, {
-              failed: true,
-              error,
-              ttlMs: negativeTtlFor(error, options.negativeTtlMs),
-            });
-            throw error;
-          },
-        )
-        .finally(() => {
-          if (inFlight.get(key) === run) inFlight.delete(key);
-        });
-      inFlight.set(key, run);
-      return waitFor(run, options.signal);
+      return waitFor(start(), options.signal);
     },
 
     set(key: string, value: unknown): void {

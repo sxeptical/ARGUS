@@ -305,6 +305,7 @@ export const getWeather = (signal?: AbortSignal): Promise<WeatherData> =>
       },
       {
         signal,
+        staleWhileRevalidateMs: 60_000,
         ttlForValue: (snapshot) =>
           snapshot.partial ? WEATHER_PARTIAL_TTL_MS : WEATHER_CACHE_TTL_MS,
       },
@@ -331,7 +332,7 @@ const getForecastAreas = (): Promise<ReadonlyArray<ForecastArea>> =>
         lat: area.label_location.latitude,
         lng: area.label_location.longitude,
       }));
-    })
+    }, { staleWhileRevalidateMs: 300_000 })
     .then((areas) => (areas.length > 0 ? areas : FALLBACK_FORECAST_AREAS))
     .catch(() => FALLBACK_FORECAST_AREAS);
 
@@ -421,5 +422,5 @@ export const getWeatherAlerts = (signal?: AbortSignal): Promise<WeatherAlerts> =
         : null;
       return { lightning, rain };
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 30000 },
   );

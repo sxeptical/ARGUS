@@ -171,6 +171,63 @@ describe("cache", () => {
     });
   });
 
+  describe("stale while revalidate", () => {
+    test("serves a recently expired value immediately and refreshes it once", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        return `v${calls}`;
+      };
+      const options = { staleWhileRevalidateMs: 1_000 };
+
+      expect(await cache.get("swr-key", 1, producer, options)).toBe("v1");
+      await sleep(5);
+      expect(await cache.get("swr-key", 1, producer, options)).toBe("v1");
+
+      await sleep(5);
+      expect(calls).toBe(2);
+      expect(await cache.get("swr-key", 1, producer, options)).toBe("v2");
+    });
+
+    test("does not serve stale values past the configured bound", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        return `v${calls}`;
+      };
+      const options = { staleWhileRevalidateMs: 5 };
+
+      expect(await cache.get("swr-bound", 1, producer, options)).toBe("v1");
+      await sleep(20);
+      expect(await cache.get("swr-bound", 1, producer, options)).toBe("v2");
+      expect(calls).toBe(2);
+    });
+
+    test("concurrent stale readers share one background refresh", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        await sleep(10);
+        return `v${calls}`;
+      };
+      const options = { staleWhileRevalidateMs: 1_000 };
+
+      expect(await cache.get("swr-shared", 1, producer, options)).toBe("v1");
+      await sleep(5);
+      const [first, second] = await Promise.all([
+        cache.get("swr-shared", 1, producer, options),
+        cache.get("swr-shared", 1, producer, options),
+      ]);
+      expect(first).toBe("v1");
+      expect(second).toBe("v1");
+      await sleep(20);
+      expect(calls).toBe(2);
+    });
+  });
+
   describe("caller abort", () => {
     test("aborting one caller does not cancel the shared producer", async () => {
       const cache = createCache();
