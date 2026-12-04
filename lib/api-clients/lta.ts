@@ -168,7 +168,12 @@ export const collectLtaEndpoint = <A>(
   collectLtaPages(
     (skip, signal) =>
       ltaGet(`${endpoint}?$skip=${skip}`, schema, undefined, signal).catch(
-        nullOn404,
+        (error) => {
+          // A 404 on the first page is a real "endpoint missing" failure, not
+          // an empty dataset: caching [] for 24h would hide the outage.
+          if (skip === 0) throw error;
+          return nullOn404(error);
+        },
       ),
     { ...options, service: "lta" },
   );

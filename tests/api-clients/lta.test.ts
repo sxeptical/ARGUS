@@ -6,6 +6,7 @@ import {
 } from "@/types/schemas";
 import {
   collectLtaPages,
+  getBusStops,
   getCarparkAvailability,
   getEvChargingLocations,
   getTrafficCameras,
@@ -119,6 +120,46 @@ describe("collectLtaPages", () => {
 
 const runCameras = (fetchImpl: FetchStub) =>
   withFetch(fetchImpl, getTrafficCameras);
+
+const busStopRow = (code: string) => ({
+  BusStopCode: code,
+  RoadName: "TEST ROAD",
+  Description: `Stop ${code}`,
+  Latitude: 1.3,
+  Longitude: 103.8,
+});
+
+describe("getBusStops pagination", () => {
+  test("propagates a 404 on the first page instead of caching an empty dataset", async () => {
+    const error = await rejection(
+      withFetch(async () => new Response("not found", { status: 404 }), getBusStops),
+    );
+    expect(error).toBeInstanceOf(ExternalApiError);
+    expect((error as ExternalApiError).status).toBe(404);
+
+    const stops = await withFetch(async () =>
+      Response.json({ value: [busStopRow("83121")] }), getBusStops);
+    expect(stops).toHaveLength(1);
+  });
+
+  test("treats a 404 after the first page as the end of pagination", async () => {
+    const urls: string[] = [];
+    const stops = await withFetch(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      urls.push(url);
+      const skip = Number(new URL(url).searchParams.get("$skip"));
+      if (skip === 0) {
+        return Response.json({
+          value: Array.from({ length: 500 }, (_, i) => busStopRow(`${skip + i}`)),
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }, getBusStops);
+
+    expect(stops).toHaveLength(500);
+    expect(urls.some((url) => url.includes("$skip=500"))).toBe(true);
+  });
+});
 
 describe("getTrafficCameras", () => {
   test("keeps only cameras whose image URL is on the allowlisted host", async () => {
