@@ -45,11 +45,18 @@ async function readBodyWithLimit(
       if (done) break;
       received += value.byteLength;
       if (received > maxBytes) {
-        await reader.cancel().catch(() => undefined);
+        // Don't await cancellation: a stuck transport must not hold the
+        // response open. The reader lock is released below either way.
+        void reader.cancel().catch(() => undefined);
         throw tooLong();
       }
       text += decoder.decode(value, { stream: true });
     }
+  } catch (error) {
+    if (error instanceof BadRequestError) throw error;
+    throw new BadRequestError({
+      message: "Feedback body could not be read",
+    });
   } finally {
     reader.releaseLock();
   }

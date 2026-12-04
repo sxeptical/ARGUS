@@ -234,6 +234,60 @@ describe("/api/feedback", () => {
     expect(pulls).toBe(1);
   });
 
+  test("POST turns a stream read error into a 400, not a 500", async () => {
+    const body = new ReadableStream({
+      pull(controller) {
+        controller.error(new Error("socket reset"));
+      },
+    });
+    setEnv({ NODE_ENV: "production", ARGUS_TRUST_PROXY_HEADERS: "true" });
+    const response = await POST(
+      requestFrom(
+        {
+          "cf-ipcountry": "SG",
+          "cf-connecting-ip": crypto.randomUUID(),
+          "Content-Type": "application/json",
+        },
+        { method: "POST", body, duplex: "half" } as RequestInit,
+      ),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      error: "Feedback body could not be read",
+    });
+  });
+
+  test("POST does not wait for a stuck stream cancellation", async () => {
+    const body = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(FEEDBACK_BODY_MAX_BYTES + 1));
+      },
+      cancel() {
+        return new Promise<void>(() => {});
+      },
+    });
+    setEnv({ NODE_ENV: "production", ARGUS_TRUST_PROXY_HEADERS: "true" });
+    const response = await Promise.race([
+      POST(
+        requestFrom(
+          {
+            "cf-ipcountry": "SG",
+            "cf-connecting-ip": crypto.randomUUID(),
+            "Content-Type": "application/json",
+          },
+          { method: "POST", body, duplex: "half" } as RequestInit,
+        ),
+      ),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("POST waited for cancel")), 250);
+      }),
+    ]);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Feedback is too long" });
+  });
+
   test("POST without DATABASE_URL reports the feature as not configured", async () => {
     const response = await post("SG", JSON.stringify({ rating: 5, message: "hi" }));
     expect(response.status).toBe(500);
