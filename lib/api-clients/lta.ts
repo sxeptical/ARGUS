@@ -188,7 +188,7 @@ export const getBusStops = (signal?: AbortSignal): Promise<BusStop[]> =>
         collectLtaEndpoint("/BusStops", LtaBusStopsResponseSchema, {
           pageSize: 500,
           maxPages: 20,
-          concurrency: 6,
+          concurrency: 4,
           signal: pageSignal,
         }),
       ),
@@ -266,16 +266,17 @@ export const getTrafficIncidents = (
 
 /**
  * LTA incidents carry no stable public ID, only type, coordinates, and free
- * text. Derive the ID from the fields that define the event (type plus a
- * ~110 m coordinate cell), not the message: rewording an incident keeps its
- * ID and does not re-trigger alerts, and tiny GPS jitter stays in the cell.
- * Two simultaneous incidents in the same cell would otherwise collide, so
- * each duplicate gets a deterministic occurrence suffix and every row is
- * kept. Input order is the only tie-breaker available; if upstream reorders
- * same-cell duplicates their IDs can swap, which is preferable to merging
- * them or dropping rows.
+ * text. Derive the ID from type plus a ~11 m coordinate cell (4-decimal floor),
+ * never the message: rewording keeps an incident's id, and membership or feed
+ * order changes do not renumber unrelated incidents.
+ *
+ * The remaining ambiguity is unavoidable without a real incident id: two
+ * same-type incidents inside the same ~11 m cell collide, so they get an
+ * occurrence suffix; if upstream reorders or removes one of those exact
+ * co-located rows their ids can swap. Jitter across a cell boundary can also
+ * change an id. Every valid row is still returned with a unique id.
  */
-const INCIDENT_COORD_DECIMALS = 3;
+const INCIDENT_COORD_DECIMALS = 4;
 
 export const normalizeTrafficIncidents = (
   rows: ReadonlyArray<RawTrafficIncident>,
@@ -289,7 +290,8 @@ export const normalizeTrafficIncidents = (
       return [];
     }
     const type = incident.Type.trim().toUpperCase();
-    const base = `${type}|${incident.Latitude.toFixed(INCIDENT_COORD_DECIMALS)}|${incident.Longitude.toFixed(INCIDENT_COORD_DECIMALS)}`;
+    const scale = 10 ** INCIDENT_COORD_DECIMALS;
+    const base = `${type}|${Math.floor(incident.Latitude * scale)}|${Math.floor(incident.Longitude * scale)}`;
     const occurrence = occurrences.get(base) ?? 0;
     occurrences.set(base, occurrence + 1);
     const id = createHash("sha256")
@@ -445,8 +447,10 @@ export const getTrainCrowds = (signal?: AbortSignal): Promise<TrainCrowds> =>
       let firstFailure: unknown = null;
       let rateLimited = false;
 
-      // Pace requests in small batches instead of bursting all 11 lines at once,
-      // and stop early if LTA's gateway signals a rate-limit quota violation.
+      // Pace requests in small batches instead of bursting all 11 lines at
+      // once. The delay is producer-owned: a caller disconnect must not change
+      // the shared producer's request pacing. Stop early if LTA's gateway
+      // signals a rate-limit quota violation.
       for (let i = 0; i < pending.length && !rateLimited; i += TRAIN_CROWDS_BATCH_SIZE) {
         if (i > 0) await sleep(TRAIN_CROWDS_BATCH_DELAY_MS);
         const batch = pending.slice(i, i + TRAIN_CROWDS_BATCH_SIZE);
@@ -559,7 +563,7 @@ export const getCarparkAvailability = (
               pageSize: 500,
               maxPages: 12,
               service: "lta",
-              concurrency: 4,
+              concurrency: 3,
               signal: pageSignal,
             },
           ),
@@ -808,7 +812,7 @@ export const getTravelTimes = (
             {
               pageSize: 500,
               maxPages: 5,
-              concurrency: 4,
+              concurrency: 2,
               signal: pageSignal,
             },
           ),
