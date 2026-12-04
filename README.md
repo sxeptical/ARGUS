@@ -70,9 +70,3 @@ bun run verify    # Typecheck, lint, test, and production build
 ## Deploying to Vercel
 
 Import the repo; the Next.js preset needs no extra configuration, and pushes to `master` deploy to production. Set the keys above under Project Settings → Environment Variables. Do not set `ARGUS_TRUST_PROXY_HEADERS` on Vercel — the app already trusts Vercel's own forwarded headers.
-
-## Notes
-
-- Flight direction is best-effort (Aviationstack metadata, else heading relative to Changi).
-- The in-memory cache, rate limiter, and flight fallback snapshot are per serverless instance — not durable across Vercel cold starts. Use Redis or edge KV for hard cross-instance limits.
-- Flight polling is the main source of API quota pressure.
