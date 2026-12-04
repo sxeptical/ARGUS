@@ -469,11 +469,38 @@ const formatRouteEndpoint = (
  * Uses cached callsign route lookups when available to reject cruising
  * overflights (e.g. SUB -> KUL) and confirm true SIN/XSP arrivals/departures.
  */
+export const FLIGHT_ROUTE_LOOKUP_CONCURRENCY = 8;
+
+/** Run `mapper` over every item with at most `limit` promises in flight. */
+const mapWithConcurrency = async <A, B>(
+  items: ReadonlyArray<A>,
+  limit: number,
+  mapper: (item: A, index: number) => Promise<B>,
+): Promise<B[]> => {
+  const results = new Array<B>(items.length);
+  let nextIndex = 0;
+  const workers = Array.from(
+    { length: Math.min(Math.max(1, limit), items.length) },
+    async () => {
+      while (true) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= items.length) return;
+        results[index] = await mapper(items[index], index);
+      }
+    },
+  );
+  await Promise.all(workers);
+  return results;
+};
+
 const filterToSingaporeInboundOutbound = async (
   flights: FlightState[],
 ): Promise<FlightState[]> => {
-  const checked = await Promise.all(
-    flights.map(async (flight): Promise<FlightState | null> => {
+  const checked = await mapWithConcurrency(
+    flights,
+    FLIGHT_ROUTE_LOOKUP_CONCURRENCY,
+    async (flight): Promise<FlightState | null> => {
       // Flights already tagged with departure/arrival airports (e.g. AviationStack).
       if (flight.departureAirport || flight.arrivalAirport) {
         return flight.direction === "inbound" || flight.direction === "outbound"
@@ -528,7 +555,7 @@ const filterToSingaporeInboundOutbound = async (
         return null;
       }
       return flight;
-    }),
+    },
   );
 
   return checked.filter((flight): flight is FlightState => flight !== null);

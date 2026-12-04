@@ -528,3 +528,35 @@ describe("getFlights shared cache", () => {
     expect(result[0].direction).toBe("outbound");
   });
 });
+
+describe("getFlights route enrichment", () => {
+  test("bounds concurrent route lookups without dropping flights", async () => {
+    const flock = Array.from({ length: 40 }, (_, i) =>
+      airplanesLiveAc(`76d${i.toString(16).padStart(3, "0")}`, {
+        flight: `SIA${100 + i}`,
+        track: 0,
+        alt_baro: 8_000,
+      }),
+    );
+    let active = 0;
+    let peak = 0;
+
+    const result = await runGetFlights(async (input) => {
+      const url = String(input);
+      if (url.includes("api.adsb.lol")) {
+        return success({ now: 1_760_000_000_000, ac: flock });
+      }
+      if (isRouteLookup(url)) {
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        active -= 1;
+        return fail(404);
+      }
+      throw new Error("Fallbacks must not be called");
+    });
+
+    expect(result).toHaveLength(40);
+    expect(peak).toBeLessThanOrEqual(8);
+  });
+});
