@@ -9,7 +9,7 @@
  * carries the small index the UI needs before a layer loads.
  */
 import { AMENITY_INDEX_ORDER } from "@/lib/amenity-indexing";
-import { loadAmenityIndex, retryAmenityIndex } from "@/lib/amenity-index";
+import { getAmenityIndexSnapshot, loadAmenityIndex, retryAmenityIndex } from "@/lib/amenity-index";
 import { validateAmenitiesBundle, withHawkerClosures } from "@/lib/data/amenities";
 import { validateCommunityClubsBundle } from "@/lib/data/community-clubs";
 import { validateGymsBundle } from "@/lib/data/gyms";
@@ -109,6 +109,24 @@ function makeState(places: ReadonlyArray<AmenityPlace>): AmenityState {
   };
 }
 
+/**
+ * Publish every layer whose only failure was the shared detail index. Their
+ * records are already in `pendingPlaces` (and stay cached), so nothing is
+ * fetched again. Layers with their own failure keep their error and Retry.
+ */
+export function publishAmenityLayersWaitingForIndex(): void {
+  let changed = false;
+  for (const type of AMENITY_INDEX_ORDER) {
+    const state = states[type];
+    if (state.status !== "error" || state.cause !== "index" || !state.pendingPlaces) {
+      continue;
+    }
+    states[type] = makeState(state.pendingPlaces);
+    changed = true;
+  }
+  if (changed) publish();
+}
+
 const states = Object.fromEntries(
   AMENITY_INDEX_ORDER.map((type) => [
     type,
@@ -189,38 +207,6 @@ export function loadAmenityPlaces(
   const running = inflight.get(type);
   if (running) return running;
 
-  // The records were already fetched before the shared index failed. Retry
-  // only the index and publish them; do not refetch the layer's bundle.
-  if (current.status === "error" && current.cause === "index" && current.pendingPlaces) {
-    const pending = current.pendingPlaces;
-    const indexPromise = loadIndex();
-    indexPromise.catch(() => undefined);
-    states[type] = { ...current, status: "loading", error: null };
-    publish();
-    const promise = indexPromise
-      .then(() => {
-        states[type] = makeState(pending);
-        publish();
-        return pending;
-      })
-      .catch((error: unknown) => {
-        states[type] = {
-          ...current,
-          status: "error",
-          cause: "index",
-          error: errorMessage(error, type),
-          pendingPlaces: pending,
-        };
-        publish();
-        throw error;
-      })
-      .finally(() => {
-        inflight.delete(type);
-      });
-    inflight.set(type, promise);
-    return promise;
-  }
-
   const sources = AMENITY_SOURCES[type];
   const urls = sources.map((source) => versionedUrl(source.path, source.asset));
   // Marker positions and co-located groups come from this detail chunk. Start
@@ -299,6 +285,13 @@ export function loadAmenityPlaces(
         pendingPlaces: places,
       };
       publish();
+      // A slow layer can await an index attempt that already failed while a
+      // newer attempt (e.g. Retry) made the index ready. Publish it now; the
+      // custom-loader guard keeps tests that inject their own index promise
+      // from depending on the singleton's state.
+      if (loadIndex === loadAmenityIndex && getAmenityIndexSnapshot().status === "ready") {
+        publishAmenityLayersWaitingForIndex();
+      }
       throw error;
     }
     states[type] = makeState(places);
@@ -316,10 +309,6 @@ export function loadAmenityPlaces(
 export function retryAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<AmenityPlace>> {
   const current = states[type];
   if (current.status === "ready" && current.places) return Promise.resolve(current.places);
-  if (current.cause === "index" && current.pendingPlaces) {
-    // The index retry path publishes the already-fetched records.
-    return loadAmenityPlaces(type);
-  }
   states[type] = {
     ...current,
     status: "idle",
@@ -349,14 +338,7 @@ export function retryAmenityIndexFailures(
     } catch {
       return;
     }
-    for (const type of AMENITY_INDEX_ORDER) {
-      const state = states[type];
-      if (state.status !== "error" || state.cause !== "index" || !state.pendingPlaces) {
-        continue;
-      }
-      states[type] = makeState(state.pendingPlaces);
-      publish();
-    }
+    publishAmenityLayersWaitingForIndex();
   })().finally(() => {
     indexRecoveryInflight = null;
   });

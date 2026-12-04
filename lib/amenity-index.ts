@@ -25,7 +25,7 @@ import {
   type AmenityPlace,
   type SelectedAmenity,
 } from "@/lib/amenity-layers";
-import { getAmenityPlace } from "@/lib/amenity-data";
+import { getAmenityPlace, publishAmenityLayersWaitingForIndex } from "@/lib/amenity-data";
 import { distanceM, type GeoFilter } from "@/lib/geo-filter";
 import type { AmenityType } from "@/types";
 
@@ -256,18 +256,77 @@ export function createAmenityIndexStore(
   };
 }
 
-const store = createAmenityIndexStore(
+/**
+ * Bridge a store's ready transition to the layers waiting on it. Using a
+ * function declaration (not a const arrow) keeps this safe inside the
+ * amenity-data <-> amenity-index module cycle: the callback only runs later.
+ */
+function watchAmenityIndexReady(target: AmenityIndexStore): () => void {
+  let wasReady = target.getSnapshot().status === "ready";
+  return target.subscribe(() => {
+    const ready = target.getSnapshot().status === "ready";
+    if (ready && !wasReady) publishAmenityLayersWaitingForIndex();
+    wasReady = ready;
+  });
+}
+
+let store = createAmenityIndexStore(
   () => import("@/lib/generated/amenity-index-full"),
 );
+let stopWatchingRecovery = watchAmenityIndexReady(store);
 
-export const subscribeAmenityIndex = store.subscribe;
-export const getAmenityIndexSnapshot = store.getSnapshot;
-export const getAmenityIndex = store.getAmenityIndex;
-export const loadAmenityIndex = store.load;
-export const retryAmenityIndex = store.retry;
-export const getAmenityGroups = store.getGroups;
-export const amenityDisplayPoint = store.displayPoint;
-export const countVisiblePlaces = store.countVisiblePlaces;
-export const coLocatedAmenities = store.coLocatedAmenities;
+/** Test-only: replace the singleton store and rewire the recovery bridge. */
+export function __swapAmenityIndexStoreForTests(next: AmenityIndexStore): void {
+  stopWatchingRecovery();
+  store = next;
+  stopWatchingRecovery = watchAmenityIndexReady(next);
+}
+
+export function subscribeAmenityIndex(listener: () => void): () => void {
+  return store.subscribe(listener);
+}
+
+export function getAmenityIndexSnapshot(): AmenityIndexSnapshot {
+  return store.getSnapshot();
+}
+
+export function getAmenityIndex(): AmenityIndexModule | null {
+  return store.getAmenityIndex();
+}
+
+export function loadAmenityIndex(): Promise<AmenityIndexModule> {
+  return store.load();
+}
+
+export function retryAmenityIndex(): Promise<AmenityIndexModule> {
+  return store.retry();
+}
+
+export function getAmenityGroups(): ReadonlyArray<ReadonlyArray<AmenityGroupMember>> | null {
+  return store.getGroups();
+}
+
+export function amenityDisplayPoint(
+  type: AmenityType,
+  place: AmenityPlace,
+): AmenityDisplayPoint {
+  return store.displayPoint(type, place);
+}
+
+export function countVisiblePlaces(
+  amenity: AmenityLayer,
+  filters: AmenityFilters,
+  geoFilter: GeoFilter | null,
+): number | null {
+  return store.countVisiblePlaces(amenity, filters, geoFilter);
+}
+
+export function coLocatedAmenities(
+  type: AmenityType,
+  id: string,
+  shown: (amenity: AmenityLayer, place: AmenityPlace) => boolean,
+): SelectedAmenity[] {
+  return store.coLocatedAmenities(type, id, shown);
+}
 
 export { AMENITY_COINCIDENCE_THRESHOLD_M, AMENITY_COLLISION_RADIUS_M };
