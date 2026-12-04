@@ -175,12 +175,18 @@ describe("getFlightRoute transient failures", () => {
           return new Response("not found", { status: 404 });
         },
         async () => {
-          expect(await getFlightRoute("SIA777")).toBeNull();
+          expect(
+            await getFlightRoute("SIA777", undefined, "enrichment"),
+          ).toBeNull();
           expect(adsbCalls).toBe(1);
           expect(hexCalls).toBe(1);
 
           now += 11_000;
-          const route = await getFlightRoute("SIA777");
+          const route = await getFlightRoute(
+            "SIA777",
+            undefined,
+            "enrichment",
+          );
           expect(route?.origin?.iata).toBe("SIN");
           expect(adsbCalls).toBe(2);
         },
@@ -225,11 +231,17 @@ describe("getFlightRoute transient failures", () => {
           return new Response("not found", { status: 404 });
         },
         async () => {
-          expect(await getFlightRoute("SIA999")).toBeNull();
+          expect(
+            await getFlightRoute("SIA999", undefined, "enrichment"),
+          ).toBeNull();
           expect(adsbCalls).toBe(1);
 
           now += 11_000;
-          const route = await getFlightRoute("SIA999");
+          const route = await getFlightRoute(
+            "SIA999",
+            undefined,
+            "enrichment",
+          );
           expect(route?.origin?.iata).toBe("SIN");
           expect(adsbCalls).toBe(2);
         },
@@ -286,18 +298,182 @@ describe("getFlightRoute concurrency", () => {
         },
         async () => {
           await Promise.all(callsigns.map((callsign) => getFlightRoute(callsign)));
-          expect(peak).toBeLessThanOrEqual(8);
+          expect(peak).toBeLessThanOrEqual(16);
 
           // Expire every successful null so a stale read starts 40 background
-          // refreshes. They must still share the same cap.
+          // refreshes. Background work has its own cap of 8.
+          peak = 0;
           now += 6 * 60 * 60 * 1000 + 1;
           await Promise.all(callsigns.map((callsign) => getFlightRoute(callsign)));
-          await new Promise((resolve) => setTimeout(resolve, 300));
+          await new Promise((resolve) => setTimeout(resolve, 500));
           expect(peak).toBeLessThanOrEqual(8);
         },
       );
     } finally {
       Date.now = realNow;
     }
+  });
+});
+
+describe("getFlightRoute priority", () => {
+  const routePayload = {
+    response: {
+      flightroute: {
+        airline: { name: "Singapore Airlines" },
+        origin: { iata_code: "SIN", icao_code: "WSSS" },
+        destination: { iata_code: "NRT", icao_code: "RJAA" },
+      },
+    },
+  };
+  const callsigns = Array.from({ length: 40 }, (_, i) => `TST${100 + i}`);
+
+  const lookupDelay = (ms: number) => async (input: string | URL | Request) => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    if (String(input).includes("api.adsbdb.com")) {
+      return Response.json(routePayload);
+    }
+    return new Response("not found", { status: 404 });
+  };
+
+  test("a user click does not queue behind background refreshes", async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      await withFetch(
+        lookupDelay(200),
+        async () => {
+          await Promise.all(callsigns.map((callsign) => getFlightRoute(callsign)));
+          now += 6 * 60 * 60 * 1000 + 1;
+          await Promise.all(callsigns.map((callsign) => getFlightRoute(callsign)));
+          await new Promise((resolve) => setTimeout(resolve, 50));
+
+          const started = Date.now();
+          expect(await getFlightRoute("TSTNEW")).not.toBeNull();
+          const elapsed = Date.now() - started;
+
+          expect(elapsed).toBeLessThan(600);
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+        },
+      );
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("a user click promotes an already queued background callsign", async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    const adsbTimes = new Map<string, number[]>();
+    try {
+      await withFetch(
+        async (input) => {
+          const url = String(input);
+          if (url.includes("api.adsbdb.com")) {
+            const callsign = url.split("/callsign/")[1] ?? "";
+            const times = adsbTimes.get(callsign) ?? [];
+            times.push(Date.now());
+            adsbTimes.set(callsign, times);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            return Response.json(routePayload);
+          }
+          return new Response("not found", { status: 404 });
+        },
+        async () => {
+          await Promise.all(callsigns.map((callsign) => getFlightRoute(callsign)));
+          now += 6 * 60 * 60 * 1000 + 1;
+          await Promise.all(callsigns.map((callsign) => getFlightRoute(callsign)));
+          await new Promise((resolve) => setTimeout(resolve, 50));
+
+          const before = adsbTimes.get("TST120")?.length ?? 0;
+          const promotedAt = Date.now();
+          expect(await getFlightRoute("TST120")).not.toBeNull();
+          await new Promise((resolve) => setTimeout(resolve, 150));
+
+          const times = adsbTimes.get("TST120") ?? [];
+          expect(times.length).toBe(before + 1);
+          expect(times.at(-1)! - promotedAt).toBeLessThan(150);
+          await new Promise((resolve) => setTimeout(resolve, 2500));
+        },
+      );
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("a user click still starts while 15 enrichment lookups are active", async () => {
+    const flock = Array.from({ length: 15 }, (_, i) => `BUSY${100 + i}`);
+    await withFetch(
+      lookupDelay(300),
+      async () => {
+        const pending = flock.map((callsign) =>
+          getFlightRoute(callsign, undefined, "enrichment"),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 30));
+
+        const started = Date.now();
+        expect(await getFlightRoute("USER1")).not.toBeNull();
+        const elapsed = Date.now() - started;
+
+        expect(elapsed).toBeLessThan(500);
+        await Promise.all(pending);
+      },
+    );
+  });
+
+  test("15 enrichment lookups run in one batch", async () => {
+    const flock = Array.from({ length: 15 }, (_, i) => `ONE${100 + i}`);
+    let active = 0;
+    let peak = 0;
+    const started = Date.now();
+    await withFetch(
+      async (input) => {
+        if (!String(input).includes("api.adsbdb.com")) {
+          return new Response("not found", { status: 404 });
+        }
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        active -= 1;
+        return Response.json(routePayload);
+      },
+      async () => {
+        await Promise.all(
+          flock.map((callsign) =>
+            getFlightRoute(callsign, undefined, "enrichment"),
+          ),
+        );
+      },
+    );
+
+    expect(peak).toBe(15);
+    expect(Date.now() - started).toBeLessThan(350);
+  });
+
+  test("throws and timeouts release their limiter slots", async () => {
+    await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("OK123")) {
+          return url.includes("api.adsbdb.com")
+            ? Response.json(routePayload)
+            : new Response("not found", { status: 404 });
+        }
+        throw new Error("boom");
+      },
+      async () => {
+        await Promise.all(
+          Array.from({ length: 20 }, (_, i) =>
+            getFlightRoute(`ERR${i}`, undefined, "enrichment"),
+          ),
+        );
+        const route = await Promise.race([
+          getFlightRoute("OK123"),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+        ]);
+        expect(route?.origin?.iata).toBe("SIN");
+      },
+    );
   });
 });

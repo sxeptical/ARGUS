@@ -45,47 +45,136 @@ type RouteLookupResult = {
   readonly route: FlightRouteInfo | null;
   /** True only when the provider says the callsign has no route. */
   readonly definitive: boolean;
+  /** The original failure, when this result is transient. */
+  readonly error?: unknown;
 };
 
 const DEFINITIVE_MISS: RouteLookupResult = { route: null, definitive: true };
-const transientMiss = (): RouteLookupResult => ({ route: null, definitive: false });
+const transientMiss = (error: unknown): RouteLookupResult => ({
+  route: null,
+  definitive: false,
+  error,
+});
+
+export type FlightRoutePriority = "user" | "enrichment" | "background";
 
 /**
- * One shared limiter for every route upstream call, whether it was started by
- * a foreground request or a stale-while-revalidate refresh. Forty expired
- * callsigns otherwise fan out to forty adsbdb/hexdb requests at once, above
- * the per-flight enrichment cap.
+ * One shared limiter for every route upstream call: user clicks, enrichment,
+ * and stale-while-revalidate refreshes. Total capacity is 16, background
+ * refreshes are capped at 8, and one slot is permanently reserved for user
+ * clicks (non-user work can occupy at most 15).
  */
-export const MAX_CONCURRENT_ROUTE_LOOKUPS = 8;
-
-let activeRouteLookups = 0;
-const waitingRouteLookups: Array<() => void> = [];
-
-const acquireRouteLookup = (): Promise<void> =>
-  new Promise((resolve) => {
-    if (activeRouteLookups < MAX_CONCURRENT_ROUTE_LOOKUPS) {
-      activeRouteLookups += 1;
-      resolve();
-      return;
-    }
-    waitingRouteLookups.push(resolve);
-  });
-
-const releaseRouteLookup = (): void => {
-  const next = waitingRouteLookups.shift();
-  if (next) {
-    next();
-    return;
-  }
-  activeRouteLookups = Math.max(0, activeRouteLookups - 1);
+export const MAX_CONCURRENT_ROUTE_LOOKUPS = 16;
+export const MAX_BACKGROUND_ROUTE_LOOKUPS = 8;
+const MAX_NON_USER_ROUTE_LOOKUPS = MAX_CONCURRENT_ROUTE_LOOKUPS - 1;
+const PRIORITY_RANK: Readonly<Record<FlightRoutePriority, number>> = {
+  user: 0,
+  enrichment: 1,
+  background: 2,
 };
 
-const withRouteLookupSlot = async <A>(run: () => Promise<A>): Promise<A> => {
-  await acquireRouteLookup();
+interface QueuedRouteLookup {
+  readonly id: string;
+  priority: FlightRoutePriority;
+  readonly sequence: number;
+  readonly resolve: () => void;
+}
+
+let activeRouteLookups = 0;
+let activeBackgroundLookups = 0;
+let lookupSequence = 0;
+const queuedRouteLookups: QueuedRouteLookup[] = [];
+
+const canStartRouteLookup = (priority: FlightRoutePriority): boolean => {
+  if (priority === "user") {
+    return activeRouteLookups < MAX_CONCURRENT_ROUTE_LOOKUPS;
+  }
+  if (activeRouteLookups >= MAX_NON_USER_ROUTE_LOOKUPS) return false;
+  return (
+    priority !== "background" ||
+    activeBackgroundLookups < MAX_BACKGROUND_ROUTE_LOOKUPS
+  );
+};
+
+const sortRouteQueue = (): void => {
+  queuedRouteLookups.sort(
+    (a, b) =>
+      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+      a.sequence - b.sequence,
+  );
+};
+
+const activateRouteLookup = (priority: FlightRoutePriority): void => {
+  activeRouteLookups += 1;
+  if (priority === "background") activeBackgroundLookups += 1;
+};
+
+const deactivateRouteLookup = (priority: FlightRoutePriority): void => {
+  activeRouteLookups = Math.max(0, activeRouteLookups - 1);
+  if (priority === "background") {
+    activeBackgroundLookups = Math.max(0, activeBackgroundLookups - 1);
+  }
+};
+
+const drainRouteQueue = (): void => {
+  let index = 0;
+  while (index < queuedRouteLookups.length) {
+    const entry = queuedRouteLookups[index];
+    if (!canStartRouteLookup(entry.priority)) {
+      index += 1;
+      continue;
+    }
+    queuedRouteLookups.splice(index, 1);
+    activateRouteLookup(entry.priority);
+    entry.resolve();
+    // Restart at the head: newly opened capacity still respects priority.
+    index = 0;
+  }
+};
+
+const acquireRouteLookup = (
+  id: string,
+  priority: FlightRoutePriority,
+): Promise<void> =>
+  new Promise((resolve) => {
+    queuedRouteLookups.push({
+      id,
+      priority,
+      sequence: lookupSequence,
+      resolve,
+    });
+    lookupSequence += 1;
+    sortRouteQueue();
+    drainRouteQueue();
+  });
+
+const promoteQueuedRouteLookup = (id: string): void => {
+  let promoted = false;
+  for (const entry of queuedRouteLookups) {
+    if (entry.id !== id || entry.priority === "user") continue;
+    entry.priority = "user";
+    promoted = true;
+  }
+  if (!promoted) return;
+  sortRouteQueue();
+  drainRouteQueue();
+};
+
+const releaseRouteLookup = (priority: FlightRoutePriority): void => {
+  deactivateRouteLookup(priority);
+  drainRouteQueue();
+};
+
+const withRouteLookupSlot = async <A>(
+  id: string,
+  priority: FlightRoutePriority,
+  run: () => Promise<A>,
+): Promise<A> => {
+  await acquireRouteLookup(id, priority);
   try {
     return await run();
   } finally {
-    releaseRouteLookup();
+    releaseRouteLookup(priority);
   }
 };
 
@@ -93,7 +182,7 @@ const withRouteLookupSlot = async <A>(run: () => Promise<A>): Promise<A> => {
 const lookupFailure = (error: unknown): RouteLookupResult =>
   error instanceof ExternalApiError && error.status === 404
     ? DEFINITIVE_MISS
-    : transientMiss();
+    : transientMiss(error);
 
 const fetchFromAdsbdb = async (
   callsign: string,
@@ -179,15 +268,23 @@ const transientRouteError = (): ExternalApiError =>
 export const getFlightRoute = (
   rawCallsign: string,
   signal?: AbortSignal,
+  priority: FlightRoutePriority = "user",
 ): Promise<FlightRouteInfo | null> => {
   const callsign = rawCallsign.trim().toUpperCase();
   if (!callsign) return Promise.resolve(null);
-  return cache
-    .get<FlightRouteInfo | null>(
-      `flight-route:${callsign}`,
-      ROUTE_CACHE_TTL_MS,
-      () =>
-        withRouteLookupSlot(async () => {
+
+  // A user may ask for a callsign whose stale refresh is still queued. Raise
+  // it before joining the shared cache entry.
+  if (priority === "user") promoteQueuedRouteLookup(callsign);
+
+  const result = cache.get<FlightRouteInfo | null>(
+    `flight-route:${callsign}`,
+    ROUTE_CACHE_TTL_MS,
+    ({ background }) =>
+      withRouteLookupSlot(
+        callsign,
+        background ? "background" : priority,
+        async () => {
           const fromAdsbdb = await fetchFromAdsbdb(callsign);
           if (fromAdsbdb.route) return fromAdsbdb.route;
 
@@ -198,17 +295,18 @@ export const getFlightRoute = (
           // there is no such route. If either failed transiently, throw so
           // the cache uses its short negative TTL and retries soon.
           if (fromAdsbdb.definitive && fromHexdb.definitive) return null;
-          throw transientRouteError();
-        }),
-      { signal, staleWhileRevalidateMs: 60_000 },
-    )
-    .catch((error: unknown) => {
-      if (
-        error instanceof ExternalApiError &&
-        error.service === "flight-route"
-      ) {
-        return null;
-      }
-      throw error;
-    });
+          throw (
+            fromAdsbdb.error ??
+            fromHexdb.error ??
+            transientRouteError()
+          );
+        },
+      ),
+    { signal, staleWhileRevalidateMs: 60_000 },
+  );
+
+  // Enrichment and background work treat an unavailable route as "unknown".
+  // The user-facing endpoint surfaces the provider error instead, so `handle`
+  // can keep transient failures out of the public CDN cache.
+  return priority === "user" ? result : result.catch(() => null);
 };
