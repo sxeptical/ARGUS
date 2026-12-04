@@ -8,7 +8,6 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // Serve the worker directly because bundlers can miss its shared chunk.
 // scripts/copy-maplibre-worker.mjs copies it here via predev/prebuild.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
-
 import type { MrtRouteSegment } from "@/lib/mrt-routing";
 import { EMPTY_MRT_ROUTE_SEGMENTS, type MapSearchTarget } from "@/app/components/map-types";
 import { MRT_DISPLAY_LINE_STATIONS } from "@/lib/mrt-network";
@@ -132,8 +131,6 @@ type MapProps = {
   /** While true, the next map click sets the radius filter centre. */
   geoFilterPicking?: boolean;
   onGeoFilterPick?: (center: [number, number]) => void;
-  /** Fires once the style, first tiles and camera are settled. */
-  onIdle?: () => void;
 };
 
 // Mirror the CSS design tokens in MapLibre-compatible colors, per theme.
@@ -988,7 +985,6 @@ function useMapController({
   geoFilter = null,
   geoFilterPicking = false,
   onGeoFilterPick,
-  onIdle,
 }: MapProps) {
   // Per-theme overlay palette. Callers remount this component on theme
   // change (`key={theme}` in page.tsx), so a fresh mount re-adds every layer
@@ -1031,7 +1027,6 @@ function useMapController({
   const disruptedMrtLinesRef = useRef<ReadonlyArray<string>>(disruptedMrtLines);
   const geoFilterPickingRef = useRef(geoFilterPicking);
   const onGeoFilterPickRef = useRef(onGeoFilterPick);
-  const onIdleRef = useRef(onIdle);
   const mapLoadedRef = useRef(false);
   // Coalesce the heavy radius-filter setData calls to one batch per frame.
   const geoFilterFrameRef = useRef<number | null>(null);
@@ -1073,10 +1068,6 @@ function useMapController({
   useEffect(() => {
     onGeoFilterPickRef.current = onGeoFilterPick;
   }, [onGeoFilterPick]);
-
-  useEffect(() => {
-    onIdleRef.current = onIdle;
-  }, [onIdle]);
 
   useEffect(() => {
     geoFilterPickingRef.current = geoFilterPicking;
@@ -2918,9 +2909,6 @@ function useMapController({
       previousAmenityFiltersRef.current = amenityFiltersRef.current;
       previousGeoFilterRef.current = geoFilterRef.current;
       emitCamera();
-      // `load` can precede the first visible tile render; wait for idle so
-      // deferred panel chunks never compete with the map's own tile fetches.
-      map.once("idle", () => onIdleRef.current?.());
     };
 
     const emitCamera = () => {

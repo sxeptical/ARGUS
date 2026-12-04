@@ -14,7 +14,6 @@ import TravelTimesPanel from "@/app/components/TravelTimesPanel";
 import UpdateAvailableToast from "@/app/components/UpdateAvailableToast";
 import { DashboardFooter } from "@/app/components/dashboard/DashboardFooter";
 import { DashboardHeader } from "@/app/components/dashboard/DashboardHeader";
-import { LazyFeature, preloadFeature } from "@/app/components/lazy-feature";
 import { GeoFilterPanel } from "@/app/components/dashboard/GeoFilterPanel";
 import {
   IntelPanel,
@@ -23,6 +22,7 @@ import {
   SignalBar,
 } from "@/app/components/dashboard/IntelPanel";
 import { LayersSidebar } from "@/app/components/dashboard/LayersSidebar";
+import { FocusDialog } from "@/app/components/dashboard/FocusDialog";
 import { MobileLayersDrawer } from "@/app/components/dashboard/MobileLayersDrawer";
 import { NotificationBell } from "@/app/components/dashboard/NotificationBell";
 import { useDashboardState } from "@/app/hooks/use-dashboard-state";
@@ -34,7 +34,7 @@ import { isTypingTarget } from "@/lib/keyboard";
 import { AMENITY_LAYER_BY_TYPE, AMENITY_LAYERS, buildAmenitySearchResults } from "@/lib/amenity-layers";
 import { findNearestCamera } from "@/lib/cameras";
 import { formatRadius, withinRadius } from "@/lib/geo-filter";
-import { isDataChangedMessage } from "@/lib/data-version";
+import { DATA_CHANGED_MESSAGE, isDataChangedMessage } from "@/lib/data-version";
 import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESULTS } from "@/lib/map-search";
 import { LAYER_BY_KEY } from "@/lib/layers";
 import { MRT_STATION_NAMES } from "@/lib/mrt-routing";
@@ -46,12 +46,6 @@ import {
   parseViewLinkParams,
   type MapCameraView,
 } from "@/lib/view-link";
-import {
-  loadCameraModal,
-  loadFeedbackDialog,
-  loadFocusDialog,
-  loadMobileLayersDrawerPanel,
-} from "@/app/lazy-features";
 import type { AirQualityOverlay, AmenityType, RainOverlay } from "@/types";
 
 type MobileTab = "transit" | "signals" | "cameras" | "tools";
@@ -85,9 +79,12 @@ export default function Home() {
     geoFilterRadiusM,
     amenityFilters,
     amenityVersion,
+    amenityErrorCauses,
     amenityErrors,
+    amenityIndexStatus,
     amenityStatuses,
     retryAmenity,
+    retryAmenityIndex,
     incidents,
     trafficSpeeds,
     travelTimes,
@@ -227,23 +224,6 @@ export default function Home() {
   const urlHydratedRef = useRef(false);
   const [theme, toggleTheme] = useTheme();
   const mapReady = useHydrated();
-  const [mapIdle, setMapIdle] = useState(false);
-
-  useEffect(() => {
-    if (!mapIdle) return;
-    const run = () => {
-      preloadFeature(loadFocusDialog);
-      preloadFeature(loadFeedbackDialog);
-      preloadFeature(loadCameraModal);
-      preloadFeature(loadMobileLayersDrawerPanel);
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(run, { timeout: 2000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(run, 800);
-    return () => window.clearTimeout(id);
-  }, [mapIdle]);
 
   const handleCameraChange = useCallback((camera: MapCameraView) => {
     cameraRef.current = camera;
@@ -387,7 +367,9 @@ export default function Home() {
     ? `${formatRadius(geoFilter.radiusM)} radius`
     : undefined;
   const failedAmenityTypes = (Object.keys(amenityErrors) as AmenityType[]).filter(
-    (type) => sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
+    (type) =>
+      amenityErrorCauses[type] === "own" &&
+      sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
   );
   // A changed bundle needs a reload, so it wins over failures a retry can fix.
   const changedAmenityType = failedAmenityTypes.find((type) =>
@@ -462,12 +444,39 @@ export default function Home() {
         </div>
       ) : null}
 
+      {amenityIndexStatus === "error" ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
+        >
+          <span>Amenity counts and marker positions could not load.</span>
+          <button
+            type="button"
+            onClick={retryAmenityIndex}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
+          >
+            Reload page
+          </button>
+        </div>
+      ) : null}
+
       {failedAmenityType ? (
         <div
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
-          <span>{amenityErrors[failedAmenityType]}</span>
+          <span>
+            {amenityDataChanged
+              ? DATA_CHANGED_MESSAGE
+              : `Could not load ${failedAmenityType} places.`}
+          </span>
           <button
             type="button"
             onClick={() =>
@@ -487,7 +496,11 @@ export default function Home() {
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
-          <span>Weather area outlines could not load. {forecastGeometry.error}</span>
+          <span>
+            {forecastDataChanged
+              ? DATA_CHANGED_MESSAGE
+              : "Weather area outlines could not load."}
+          </span>
           <button
             type="button"
             onClick={
@@ -509,11 +522,11 @@ export default function Home() {
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
           <span>
-            {parksStatus === "error"
-              ? "Park geometry could not load."
-              : "Park photos could not load."}
-            {parksStatus === "error" && parksError ? ` ${parksError}` : null}
-            {parksStatus !== "error" && parkPhotosError ? ` ${parkPhotosError}` : null}
+            {parksDataChanged
+              ? DATA_CHANGED_MESSAGE
+              : parksStatus === "error"
+                ? "Park geometry could not load."
+                : "Park photos could not load."}
           </span>
           <button
             type="button"
@@ -622,7 +635,6 @@ export default function Home() {
               geoFilter={geoFilter}
               geoFilterPicking={geoFilterPicking}
               onGeoFilterPick={pickGeoFilterCenter}
-              onIdle={() => setMapIdle(true)}
             />
             ) : (
               <div className="h-full w-full" aria-hidden="true" />
@@ -979,33 +991,15 @@ export default function Home() {
 
       {mapFocus ? null : <DashboardFooter left={<FeedbackWidget />} />}
 
-      {selectedFlight || selectedPark || selectedAmenity ? (
-        <LazyFeature
-          load={loadFocusDialog}
-          render={(FocusDialog) => (
-            <FocusDialog
-              key={selectedFlight?.id ?? selectedPark?.name ?? (selectedAmenity ? `${selectedAmenity.type}:${selectedAmenity.place.id}` : "none")}
-              flight={selectedFlight}
-              park={selectedPark}
-              amenity={selectedAmenity}
-              alsoHere={coLocatedWithSelection}
-              onSelectAmenity={setSelectedAmenity}
-              onClose={clearSelection}
-            />
-          )}
-          fallback={(retry) => (
-            <div
-              role="status"
-              className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 border border-warning/50 bg-overlay px-3 py-2 text-xs text-warning"
-            >
-              Details could not load.{" "}
-              <button type="button" onClick={retry} className="underline underline-offset-2">
-                Retry
-              </button>
-            </div>
-          )}
-        />
-      ) : null}
+      <FocusDialog
+        key={selectedFlight?.id ?? selectedPark?.name ?? (selectedAmenity ? `${selectedAmenity.type}:${selectedAmenity.place.id}` : "none")}
+        flight={selectedFlight}
+        park={selectedPark}
+        amenity={selectedAmenity}
+        alsoHere={coLocatedWithSelection}
+        onSelectAmenity={setSelectedAmenity}
+        onClose={clearSelection}
+      />
     </div>
   );
 }
