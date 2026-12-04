@@ -28,8 +28,8 @@ export interface SharedCachePolicy<A = unknown> {
 
 /**
  * CDN policies for GET feeds whose body is identical for every user. The
- * in-memory cache TTL is separate; worst-case data age is the sum of both
- * plus `staleWhileRevalidateSeconds`.
+ * in-memory cache has its own TTL and stale window, so worst-case data age is:
+ * memory TTL + memory stale window + `sMaxAgeSeconds` + CDN stale window.
  *
  * CDNs key by the full path and query string, so per-stop (bus arrivals) and
  * per-service (bus routes) responses never share an entry. A deployment must
