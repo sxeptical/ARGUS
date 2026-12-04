@@ -4,6 +4,7 @@
  * server shares the `cache` singleton.
  */
 import { ExternalApiError } from "@/lib/errors";
+import { runAfterResponse } from "@/lib/after-response";
 
 const MAX_ENTRIES = 500;
 /** Failed producers are re-thrown for this long instead of retrying at once. */
@@ -19,6 +20,8 @@ interface CacheEntry {
   readonly failed: boolean;
   readonly timestamp: number;
   readonly ttlMs: number;
+  /** A background refresh failed; do not start another before this time. */
+  readonly retryAt?: number;
 }
 
 export interface CacheGetOptions<A> {
@@ -90,6 +93,21 @@ export function createCache() {
     entries.set(key, { ...entry, timestamp: Date.now() });
   };
 
+  /** Keep a stale success when its background refresh fails. */
+  const deferStaleFailure = (
+    key: string,
+    error: unknown,
+    negativeTtlMs?: number,
+  ): boolean => {
+    const entry = entries.get(key);
+    if (!entry || entry.failed) return false;
+    entries.set(key, {
+      ...entry,
+      retryAt: Date.now() + negativeTtlFor(error, negativeTtlMs),
+    });
+    return true;
+  };
+
   return {
     /**
      * Return a fresh value, or run `producer` once and cache its result.
@@ -115,7 +133,7 @@ export function createCache() {
       }
 
       // Async wrapper so a producer that throws synchronously still rejects.
-      const start = (): Promise<A> => {
+      const start = (mode: "foreground" | "background" = "foreground"): Promise<A> => {
         const run: Promise<A> = (async () => producer())()
           .then(
             (value) => {
@@ -126,6 +144,12 @@ export function createCache() {
               return value;
             },
             (error: unknown) => {
+              if (
+                mode === "background" &&
+                deferStaleFailure(key, error, options.negativeTtlMs)
+              ) {
+                throw error;
+              }
               store(key, {
                 failed: true,
                 error,
@@ -151,10 +175,14 @@ export function createCache() {
       if (current && !current.failed && staleMs > 0) {
         const age = Date.now() - current.timestamp;
         if (age >= currentTtl && age < currentTtl + staleMs) {
-          if (!inFlight.has(key)) {
+          if (
+            !inFlight.has(key) &&
+            (current.retryAt ?? 0) <= Date.now()
+          ) {
             // The caller receives the stale value; the refresh must not turn
-            // into an unhandled rejection when it fails.
-            void start().catch(() => undefined);
+            // into an unhandled rejection when it fails, and it must outlive
+            // the response on serverless platforms.
+            runAfterResponse(start("background"));
           }
           return waitFor(
             Promise.resolve(current.value as A),

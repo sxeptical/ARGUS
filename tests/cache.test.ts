@@ -254,6 +254,75 @@ describe("cache", () => {
     });
   });
 
+  describe("background refresh failure", () => {
+    test("keeps serving the last success instead of overwriting it with the error", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        if (calls === 1) return "last-good";
+        throw new Error("refresh-failed");
+      };
+      const options = { staleWhileRevalidateMs: 1_000, negativeTtlMs: 100 };
+
+      expect(await cache.get("swr-fail", 1, producer, options)).toBe("last-good");
+      await sleep(5);
+      expect(await cache.get("swr-fail", 1, producer, options)).toBe("last-good");
+      await sleep(10);
+
+      // The failed background refresh must not replace the stale success,
+      // and the cooldown must stop an immediate retry storm.
+      expect(await cache.get("swr-fail", 1, producer, options)).toBe("last-good");
+      expect(calls).toBe(2);
+    });
+
+    test("a 429 during background refresh keeps the stale success", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        if (calls === 1) return "last-good";
+        throw new ExternalApiError({
+          service: "test",
+          status: 429,
+          message: "rate limited",
+        });
+      };
+      const options = { staleWhileRevalidateMs: 1_000 };
+
+      expect(await cache.get("swr-429", 1, producer, options)).toBe("last-good");
+      await sleep(5);
+      expect(await cache.get("swr-429", 1, producer, options)).toBe("last-good");
+      await sleep(10);
+      expect(await cache.get("swr-429", 1, producer, options)).toBe("last-good");
+      expect(calls).toBe(2);
+    });
+
+    test("stops serving the stale success once its stale window ends", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        if (calls === 1) return "last-good";
+        throw new Error("refresh-failed");
+      };
+      const options = { staleWhileRevalidateMs: 10, negativeTtlMs: 100 };
+
+      expect(await cache.get("swr-expire", 1, producer, options)).toBe(
+        "last-good",
+      );
+      await sleep(5);
+      expect(await cache.get("swr-expire", 1, producer, options)).toBe(
+        "last-good",
+      );
+      await sleep(30);
+
+      await expect(
+        cache.get("swr-expire", 1, producer, options),
+      ).rejects.toThrow("refresh-failed");
+    });
+  });
+
   describe("set", () => {
     test("set then get returns the set value without running the producer", async () => {
       const cache = createCache();
