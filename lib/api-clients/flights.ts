@@ -661,12 +661,17 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
       }
       if (sorted.length > 0) return sorted;
 
-      return (
-        cache.peek<FlightState[]>(
-          FLIGHTS_FALLBACK_KEY,
-          FLIGHTS_FALLBACK_MAX_AGE_MS,
-        ) ?? []
+      const fallback = cache.peek<FlightState[]>(
+        FLIGHTS_FALLBACK_KEY,
+        FLIGHTS_FALLBACK_MAX_AGE_MS,
       );
+      if (!fallback) return [];
+      if (!partial) return fallback;
+      // A budget-truncated poll can still show yesterday's complete snapshot,
+      // but the response must not be shared or overwrite the fallback.
+      const marked = [...fallback];
+      partialFlightSnapshots.add(marked);
+      return marked;
     },
     {
       signal,
