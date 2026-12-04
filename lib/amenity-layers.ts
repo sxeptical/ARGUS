@@ -28,12 +28,7 @@ import {
   type AmenityDisplayPoint,
   type IndexedLayerOption,
 } from "@/lib/amenity-indexing";
-import {
-  AMENITY_COLLISION_GROUPS,
-  AMENITY_COUNT_ROWS,
-  AMENITY_DISPLAY_COORDS as AMENITY_DISPLAY_COORD_ROWS,
-  AMENITY_FILTER_CHOICES,
-} from "@/lib/generated/amenity-index";
+import { AMENITY_FILTER_CHOICES } from "@/lib/generated/amenity-index";
 import { describeHawkerCentre, describeMall } from "@/lib/amenities";
 import { COMMUNITY_CLUB_KIND_LABEL, describeCommunityClub } from "@/lib/community-clubs";
 import { describeGym, GYM_CATEGORY_LABEL } from "@/lib/gyms";
@@ -47,7 +42,6 @@ import { describePharmacy } from "@/lib/pharmacies";
 import { describeSchool, SCHOOL_LEVEL_LABEL } from "@/lib/schools";
 import { describeSupermarket } from "@/lib/supermarkets";
 import { parseLayerOptionSelection } from "@/lib/ui-preferences";
-import { distanceM, type GeoFilter } from "@/lib/geo-filter";
 import {
   GYM_BRANDS,
   HEALTHCARE_KINDS,
@@ -241,33 +235,6 @@ export function visiblePlaces(
   return places.filter((place) => passesSubFilter(amenity, filters, place));
 }
 
-/**
- * Exact count for a layer before its records have loaded: walks the generated
- * coordinate/option table with the same radius and chip rules as
- * `withinRadius(visiblePlaces(...))`. Returns null when the layer has no
- * generated table yet.
- */
-export function countVisiblePlaces(
-  amenity: AmenityLayer,
-  filters: AmenityFilters,
-  geoFilter: GeoFilter | null,
-): number {
-  const rows = AMENITY_COUNT_ROWS[amenity.type];
-  if (!rows) return 0;
-  const selection = filters[amenity.type];
-  const checkOption = Boolean(amenity.filter && selection);
-  let count = 0;
-  for (const [lat, lng, option] of rows) {
-    if (checkOption) {
-      const value = amenity.filter!.options[option];
-      if (value !== undefined && selection![value] === false) continue;
-    }
-    if (geoFilter && distanceM(geoFilter.center, [lng, lat]) > geoFilter.radiusM) continue;
-    count += 1;
-  }
-  return count;
-}
-
 /** Points this close (centre to centre) are treated as one on-map collision. */
 export { AMENITY_COINCIDENCE_THRESHOLD_M, AMENITY_COLLISION_RADIUS_M };
 
@@ -278,58 +245,11 @@ export function amenityDisplayKey(type: string, id: string): string {
 
 export type { AmenityDisplayPoint };
 
-export const AMENITY_GROUPS: ReadonlyArray<
-  ReadonlyArray<{ readonly type: AmenityType; readonly id: string; readonly key: string }>
-> = AMENITY_COLLISION_GROUPS.map((members) =>
-  members.map(([type, id]) => ({ type, id, key: amenityDisplayKey(type, id) })),
-);
-
-/** Each grouped place's display key to its whole group (itself included). */
-const AMENITY_GROUP_BY_KEY = new Map(
-  AMENITY_GROUPS.flatMap((members) => members.map((member) => [member.key, members] as const)),
-);
-
-/**
- * Display positions for the whole registry, generated at build time. Every
- * render and source update reads this map, so toggling layers or filters
- * cannot shift a marker: collisions are derived from all layers regardless of
- * visibility. Only display positions move; place records, search results,
- * popups, focus dialogs and radius filtering keep their true coordinates.
- */
-export const AMENITY_DISPLAY_COORDS: ReadonlyMap<string, AmenityDisplayPoint> = new Map(
-  AMENITY_DISPLAY_COORD_ROWS.map(([key, lat, lng]) => [key, { lat, lng }] as const),
-);
-
-/** The point to draw for a place; its true coordinates when nothing collides. */
-export function amenityDisplayPoint(type: AmenityType, place: AmenityPlace): AmenityDisplayPoint {
-  return AMENITY_DISPLAY_COORDS.get(amenityDisplayKey(type, place.id)) ?? place;
-}
-
 export type SelectedAmenity = { [K in AmenityType]: { type: K; place: AmenityPlaces[K] } }[AmenityType];
 
 export function findAmenity(type: AmenityType, id: string): SelectedAmenity | null {
   const place = getAmenityPlace(type, id);
   return place ? ({ type, place } as SelectedAmenity) : null;
-}
-
-/**
- * The other places in a selection's collision group (the ones ringed around
- * it on the map), in registry order. `shown` drops places the map is not
- * drawing, so the focus dialog only lists markers the user can see. Members
- * of a layer that has not loaded yet are skipped: the map is not drawing them.
- */
-export function coLocatedAmenities(
-  type: AmenityType,
-  id: string,
-  shown: (amenity: AmenityLayer, place: AmenityPlace) => boolean,
-): SelectedAmenity[] {
-  const group = AMENITY_GROUP_BY_KEY.get(amenityDisplayKey(type, id)) ?? [];
-  return group.flatMap((member) => {
-    if (member.type === type && member.id === id) return [];
-    const amenity = AMENITY_LAYER_BY_TYPE.get(member.type)!;
-    const place = getAmenityPlace(member.type, member.id);
-    return place && shown(amenity, place) ? [{ type: amenity.type, place } as SelectedAmenity] : [];
-  });
 }
 
 /**

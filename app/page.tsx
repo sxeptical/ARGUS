@@ -14,6 +14,7 @@ import TravelTimesPanel from "@/app/components/TravelTimesPanel";
 import UpdateAvailableToast from "@/app/components/UpdateAvailableToast";
 import { DashboardFooter } from "@/app/components/dashboard/DashboardFooter";
 import { DashboardHeader } from "@/app/components/dashboard/DashboardHeader";
+import { LazyFeature, preloadFeature } from "@/app/components/lazy-feature";
 import { GeoFilterPanel } from "@/app/components/dashboard/GeoFilterPanel";
 import {
   IntelPanel,
@@ -22,7 +23,6 @@ import {
   SignalBar,
 } from "@/app/components/dashboard/IntelPanel";
 import { LayersSidebar } from "@/app/components/dashboard/LayersSidebar";
-import { FocusDialog } from "@/app/components/dashboard/FocusDialog";
 import { MobileLayersDrawer } from "@/app/components/dashboard/MobileLayersDrawer";
 import { NotificationBell } from "@/app/components/dashboard/NotificationBell";
 import { useDashboardState } from "@/app/hooks/use-dashboard-state";
@@ -46,6 +46,12 @@ import {
   parseViewLinkParams,
   type MapCameraView,
 } from "@/lib/view-link";
+import {
+  loadCameraModal,
+  loadFeedbackDialog,
+  loadFocusDialog,
+  loadMobileLayersDrawerPanel,
+} from "@/app/lazy-features";
 import type { AirQualityOverlay, AmenityType, RainOverlay } from "@/types";
 
 type MobileTab = "transit" | "signals" | "cameras" | "tools";
@@ -221,6 +227,23 @@ export default function Home() {
   const urlHydratedRef = useRef(false);
   const [theme, toggleTheme] = useTheme();
   const mapReady = useHydrated();
+  const [mapIdle, setMapIdle] = useState(false);
+
+  useEffect(() => {
+    if (!mapIdle) return;
+    const run = () => {
+      preloadFeature(loadFocusDialog);
+      preloadFeature(loadFeedbackDialog);
+      preloadFeature(loadCameraModal);
+      preloadFeature(loadMobileLayersDrawerPanel);
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(run, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(run, 800);
+    return () => window.clearTimeout(id);
+  }, [mapIdle]);
 
   const handleCameraChange = useCallback((camera: MapCameraView) => {
     cameraRef.current = camera;
@@ -599,6 +622,7 @@ export default function Home() {
               geoFilter={geoFilter}
               geoFilterPicking={geoFilterPicking}
               onGeoFilterPick={pickGeoFilterCenter}
+              onIdle={() => setMapIdle(true)}
             />
             ) : (
               <div className="h-full w-full" aria-hidden="true" />
@@ -955,15 +979,33 @@ export default function Home() {
 
       {mapFocus ? null : <DashboardFooter left={<FeedbackWidget />} />}
 
-      <FocusDialog
-        key={selectedFlight?.id ?? selectedPark?.name ?? (selectedAmenity ? `${selectedAmenity.type}:${selectedAmenity.place.id}` : "none")}
-        flight={selectedFlight}
-        park={selectedPark}
-        amenity={selectedAmenity}
-        alsoHere={coLocatedWithSelection}
-        onSelectAmenity={setSelectedAmenity}
-        onClose={clearSelection}
-      />
+      {selectedFlight || selectedPark || selectedAmenity ? (
+        <LazyFeature
+          load={loadFocusDialog}
+          render={(FocusDialog) => (
+            <FocusDialog
+              key={selectedFlight?.id ?? selectedPark?.name ?? (selectedAmenity ? `${selectedAmenity.type}:${selectedAmenity.place.id}` : "none")}
+              flight={selectedFlight}
+              park={selectedPark}
+              amenity={selectedAmenity}
+              alsoHere={coLocatedWithSelection}
+              onSelectAmenity={setSelectedAmenity}
+              onClose={clearSelection}
+            />
+          )}
+          fallback={(retry) => (
+            <div
+              role="status"
+              className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 border border-warning/50 bg-overlay px-3 py-2 text-xs text-warning"
+            >
+              Details could not load.{" "}
+              <button type="button" onClick={retry} className="underline underline-offset-2">
+                Retry
+              </button>
+            </div>
+          )}
+        />
+      ) : null}
     </div>
   );
 }

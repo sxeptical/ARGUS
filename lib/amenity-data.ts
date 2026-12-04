@@ -9,6 +9,7 @@
  * carries the small index the UI needs before a layer loads.
  */
 import { AMENITY_INDEX_ORDER } from "@/lib/amenity-indexing";
+import { loadAmenityIndex } from "@/lib/amenity-index";
 import { validateAmenitiesBundle, withHawkerClosures } from "@/lib/data/amenities";
 import { validateCommunityClubsBundle } from "@/lib/data/community-clubs";
 import { validateGymsBundle } from "@/lib/data/gyms";
@@ -163,6 +164,13 @@ export function loadAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<Amen
 
   const sources = AMENITY_SOURCES[type];
   const urls = sources.map((source) => versionedUrl(source.path, source.asset));
+  // Marker positions and co-located groups come from this detail chunk. Start
+  // it alongside the records and wait for both, so a layer never publishes
+  // places that would be drawn at unshifted coordinates.
+  const indexPromise = loadAmenityIndex();
+  // If the record fetch fails first, this rejection is still handled here;
+  // the combined promise below reports it if the index is what failed.
+  indexPromise.catch(() => undefined);
   states[type] = { ...current, status: "loading", error: null };
   publish();
 
@@ -215,13 +223,25 @@ export function loadAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<Amen
       };
       publish();
       throw error;
-    } finally {
-      inflight.delete(type);
     }
-  })().then((places) => {
+  })().then(async (places) => {
+    try {
+      await indexPromise;
+    } catch (error) {
+      states[type] = {
+        status: "error",
+        places: current.places,
+        byId: current.byId,
+        error: errorMessage(error, type),
+      };
+      publish();
+      throw error;
+    }
     states[type] = makeState(places);
     publish();
     return places;
+  }).finally(() => {
+    inflight.delete(type);
   });
 
   inflight.set(type, promise);

@@ -1,12 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
   AMENITY_LAYER_BY_TYPE,
   AMENITY_LAYERS,
-  countVisiblePlaces,
   type AmenityPlace,
   type AmenityFilters,
 } from "@/lib/amenity-layers";
+import { countVisiblePlaces, loadAmenityIndex } from "@/lib/amenity-index";
 import {
   AMENITY_COINCIDENCE_THRESHOLD_M,
   AMENITY_COLLISION_RADIUS_M,
@@ -17,12 +17,14 @@ import {
   type SubFilterSpec,
 } from "@/lib/amenity-indexing";
 import {
-  AMENITY_COLLISION_GROUPS,
-  AMENITY_COUNT_ROWS,
-  AMENITY_DISPLAY_COORDS,
   AMENITY_FILTER_CHOICES,
   AMENITY_TOTAL_COUNTS,
 } from "@/lib/generated/amenity-index";
+import {
+  AMENITY_COLLISION_GROUPS,
+  AMENITY_COUNT_ROWS,
+  AMENITY_DISPLAY_COORDS,
+} from "@/lib/generated/amenity-index-full";
 import { isSearchResultShown } from "@/lib/map-search";
 import { DEFAULT_SENSOR_VISIBILITY } from "@/lib/layers";
 import { withinRadius, type GeoFilter } from "@/lib/geo-filter";
@@ -54,6 +56,10 @@ const geoFilters: ReadonlyArray<GeoFilter | null> = [
 ];
 
 describe("generated amenity index", () => {
+  beforeAll(async () => {
+    await loadAmenityIndex();
+  });
+
   test("totals and per-place rows match the committed bundles", () => {
     for (const type of AMENITY_INDEX_ORDER) {
       expect(AMENITY_TOTAL_COUNTS[type]).toBe(places[type].length);

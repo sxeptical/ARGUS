@@ -5,6 +5,9 @@ export const MAP_STYLE_URLS: Record<Theme, string> = {
   light: "https://tiles.openfreemap.org/styles/positron",
 };
 
+/** The vector source inside both styles. Fetched before MapLibre asks for it. */
+export const MAP_TILEJSON_URL = "https://tiles.openfreemap.org/planet";
+
 export function mapStyleUrl(theme: Theme): string {
   return MAP_STYLE_URLS[theme];
 }
@@ -17,4 +20,4 @@ export function mapStyleUrl(theme: Theme): string {
  */
 export const MAP_STYLE_PRELOAD_SCRIPT = `try{var t=document.documentElement.getAttribute("data-theme")==="light"?"light":"dark";var u=${JSON.stringify(
   MAP_STYLE_URLS,
-)};var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href=u[t];document.head.appendChild(l);}catch(e){}`;
+)};var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.fetchPriority="high";l.href=u[t];document.head.appendChild(l);}catch(e){}`;

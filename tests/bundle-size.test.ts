@@ -46,15 +46,15 @@ describe("bundle size guard", () => {
     }>;
     const home = routeStats.find((route) => route.route === "/");
     expect(home).toBeDefined();
-    expect(home!.firstLoadUncompressedJsBytes).toBeLessThan(2_150_000);
+    expect(home!.firstLoadUncompressedJsBytes).toBeLessThan(1_900_000);
     const homeChunks = home!.firstLoadChunkPaths ?? [];
     expect(homeChunks.length).toBeGreaterThan(0);
     const homeGzip = homeChunks.reduce(
       (sum, chunk) => sum + gzipSync(readFileSync(chunk), { level: 9 }).length,
       0,
     );
-    expect(homeGzip).toBeLessThan(610_000);
-    expect(bytesOf(".next/static", [".js", ".mjs"])).toBeLessThan(2_300_000);
-    expect(bytesOf("public", [".json"])).toBeLessThan(4_200_000);
+    expect(homeGzip).toBeLessThan(540_000);
+    expect(bytesOf(".next/static", [".js", ".mjs"])).toBeLessThan(2_260_000);
+    expect(bytesOf("public", [".json"])).toBeLessThan(4_050_000);
   });
 });
