@@ -34,7 +34,7 @@ describe("shared feed cache headers", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe(
-      "public, max-age=0, s-maxage=5, stale-while-revalidate=5",
+      "public, max-age=0, s-maxage=3, stale-while-revalidate=2",
     );
     expect(response.headers.get("X-RateLimit-Remaining")).toBeNull();
   });

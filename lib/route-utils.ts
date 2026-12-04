@@ -37,17 +37,17 @@ export interface SharedCachePolicy<A = unknown> {
  */
 export const SHARED_FEED_CACHE = {
   /** 15 s feeds: flights, bus arrivals. */
-  live: { sMaxAgeSeconds: 5, staleWhileRevalidateSeconds: 5 },
+  live: { sMaxAgeSeconds: 3, staleWhileRevalidateSeconds: 2 },
   /** 60 s feeds: cameras, incidents, carparks, taxis, train alerts. */
-  minute: { sMaxAgeSeconds: 10, staleWhileRevalidateSeconds: 10 },
+  minute: { sMaxAgeSeconds: 5, staleWhileRevalidateSeconds: 5 },
   /** 2 min feeds: weather alerts, wind. */
-  short: { sMaxAgeSeconds: 15, staleWhileRevalidateSeconds: 15 },
+  short: { sMaxAgeSeconds: 5, staleWhileRevalidateSeconds: 5 },
   /** 5 min feeds: traffic, travel times, EV chargers, weather, heat stress. */
-  standard: { sMaxAgeSeconds: 15, staleWhileRevalidateSeconds: 15 },
+  standard: { sMaxAgeSeconds: 10, staleWhileRevalidateSeconds: 10 },
   /** 10–15 min feeds: train crowds, news. */
-  slow: { sMaxAgeSeconds: 30, staleWhileRevalidateSeconds: 30 },
+  slow: { sMaxAgeSeconds: 15, staleWhileRevalidateSeconds: 15 },
   /** Day-scale catalogues: bus stops/routes, flight routes. */
-  catalogue: { sMaxAgeSeconds: 60, staleWhileRevalidateSeconds: 60 },
+  catalogue: { sMaxAgeSeconds: 30, staleWhileRevalidateSeconds: 30 },
 } as const satisfies Record<string, SharedCachePolicy>;
 
 type RouteOptions<A> = {

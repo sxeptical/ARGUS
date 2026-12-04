@@ -192,7 +192,7 @@ export const getBusStops = (signal?: AbortSignal): Promise<BusStop[]> =>
           signal: pageSignal,
         }),
       ),
-    { signal, staleWhileRevalidateMs: 300000 },
+    { signal, staleWhileRevalidateMs: 60_000 },
   );
 
 // `stopId` is validated by the route handler (see `BUS_STOP_ID_RE` in
@@ -212,7 +212,7 @@ export const getBusArrivals = (
       );
       return response.Services;
     },
-    { signal, staleWhileRevalidateMs: 10000 },
+    { signal, staleWhileRevalidateMs: 5_000 },
   );
 
 export const getTrafficCameras = (
@@ -245,7 +245,7 @@ export const getTrafficCameras = (
           location: cameraLocationLabel(camera.CameraID),
         }));
     },
-    { signal, staleWhileRevalidateMs: 30000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 export const getTrafficIncidents = (
@@ -261,7 +261,7 @@ export const getTrafficIncidents = (
       );
       return normalizeTrafficIncidents(payload.value);
     },
-    { signal, staleWhileRevalidateMs: 30000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 /**
@@ -360,7 +360,7 @@ export const getTrainServiceAlerts = (
       normalizeTrainServiceAlerts(
         await ltaGet("/TrainServiceAlerts", LtaTrainServiceAlertsResponseSchema),
       ),
-    { signal, staleWhileRevalidateMs: 30000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 // LTA publishes platform crowd density in 10-minute windows.
@@ -547,7 +547,7 @@ export const getCarparkAvailability = (
           ),
         ),
       ),
-    { signal, staleWhileRevalidateMs: 60000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 // LTA regenerates the EV batch snapshot every five minutes.
@@ -629,7 +629,7 @@ export const getEvChargingLocations = (
       );
       return normalizeEvChargingLocations(file.evLocationsData);
     },
-    { signal, staleWhileRevalidateMs: 30000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 // LTA refreshes TrafficSpeedBands and EstTravelTimes every five minutes.
@@ -742,7 +742,7 @@ export const getTrafficSpeedBands = (
         throw error;
       }
     },
-    { signal, staleWhileRevalidateMs: 60000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 export const normalizeTravelTimes = (
@@ -796,5 +796,5 @@ export const getTravelTimes = (
           ),
         ),
       ),
-    { signal, staleWhileRevalidateMs: 60000 },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );

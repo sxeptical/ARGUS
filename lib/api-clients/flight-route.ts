@@ -124,6 +124,6 @@ export const getFlightRoute = (
       if (fromAdsbdb) return fromAdsbdb;
       return fetchFromHexdb(callsign);
     },
-    { signal, staleWhileRevalidateMs: 300000 },
+    { signal, staleWhileRevalidateMs: 60_000 },
   );
 };

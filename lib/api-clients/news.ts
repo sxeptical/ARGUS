@@ -246,7 +246,7 @@ export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
     },
     {
       signal,
-      staleWhileRevalidateMs: 60_000,
+      staleWhileRevalidateMs: 30_000,
       // Don't pin an empty list for the full window.
       ttlForValue: (items) => (items.length === 0 ? 60 * 1000 : 15 * 60 * 1000),
     },

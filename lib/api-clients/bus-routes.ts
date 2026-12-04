@@ -118,7 +118,7 @@ const getBusRoutesIndex = (
           }),
         ),
       ),
-    { signal, staleWhileRevalidateMs: 300000 },
+    { signal, staleWhileRevalidateMs: 60_000 },
   );
 
 /**
@@ -411,7 +411,7 @@ const getBusRouterGeometryIndex = async (
       "busrouter-geometry-index",
       BUSROUTER_GEOMETRY_CACHE_TTL_MS,
       fetchBusRouterGeometryIndex,
-      { signal, staleWhileRevalidateMs: 300000 },
+      { signal, staleWhileRevalidateMs: 60_000 },
     );
   } catch {
     return cache.get(
