@@ -471,7 +471,6 @@ const formatRouteEndpoint = (
  */
 const filterToSingaporeInboundOutbound = async (
   flights: FlightState[],
-  signal?: AbortSignal,
 ): Promise<FlightState[]> => {
   const checked = await Promise.all(
     flights.map(async (flight): Promise<FlightState | null> => {
@@ -484,7 +483,7 @@ const filterToSingaporeInboundOutbound = async (
 
       const route =
         flight.callsign && /^[A-Za-z0-9-]{2,12}$/.test(flight.callsign)
-          ? await getFlightRoute(flight.callsign, signal).catch(() => null)
+          ? await getFlightRoute(flight.callsign).catch(() => null)
           : null;
 
       if (route && (route.origin || route.destination)) {
@@ -559,7 +558,7 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         flights = await fetchFlightsFromOpenSky().catch(emptyOnExternalApiError);
       }
 
-      const filtered = await filterToSingaporeInboundOutbound(flights, signal);
+      const filtered = await filterToSingaporeInboundOutbound(flights);
 
       const sorted = filtered
         .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))

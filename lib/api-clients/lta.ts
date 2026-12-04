@@ -351,21 +351,13 @@ const TRAIN_CROWDS_STALE_FALLBACK_MS = 30 * 60 * 1000;
 const TRAIN_CROWDS_BATCH_SIZE = 3;
 const TRAIN_CROWDS_BATCH_DELAY_MS = 100;
 
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
-    if (ms <= 0 || signal?.aborted) {
+    if (ms <= 0) {
       resolve();
       return;
     }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
+    setTimeout(resolve, ms);
   });
 
 /** Merge per-line PCDRealTime payloads; a null payload is a failed line. */
@@ -419,7 +411,7 @@ export const getTrainCrowds = (signal?: AbortSignal): Promise<TrainCrowds> =>
       // Pace requests in small batches instead of bursting all 11 lines at once,
       // and stop early if LTA's gateway signals a rate-limit quota violation.
       for (let i = 0; i < pending.length && !rateLimited; i += TRAIN_CROWDS_BATCH_SIZE) {
-        if (i > 0) await sleep(TRAIN_CROWDS_BATCH_DELAY_MS, signal);
+        if (i > 0) await sleep(TRAIN_CROWDS_BATCH_DELAY_MS);
         const batch = pending.slice(i, i + TRAIN_CROWDS_BATCH_SIZE);
         const settled = await Promise.allSettled(
           batch.map(([code]) =>
@@ -628,6 +620,7 @@ const TRAFFIC_SPEEDS_CACHE_TTL_MS = 5 * 60 * 1000;
 const TRAFFIC_SPEEDS_STALE_FALLBACK_MS = 20 * 60 * 1000;
 const TRAFFIC_SPEEDS_TIMEOUT_MS = 18_000;
 const TRAVEL_TIMES_CACHE_TTL_MS = 5 * 60 * 1000;
+const TRAVEL_TIMES_TIMEOUT_MS = 18_000;
 
 /**
  * Filter TrafficSpeedBands rows to valid expressway links. Keeps the map
@@ -769,17 +762,19 @@ export const getTravelTimes = (
   cache.get(
     "est-travel-times",
     TRAVEL_TIMES_CACHE_TTL_MS,
-    async () =>
-      normalizeTravelTimes(
-        await collectLtaEndpoint(
-          "/EstTravelTimes",
-          LtaEstTravelTimesResponseSchema,
-          {
-            pageSize: 500,
-            maxPages: 5,
-            concurrency: 2,
-            signal,
-          },
+    () =>
+      withTimeout("lta-travel-times", TRAVEL_TIMES_TIMEOUT_MS, async (pageSignal) =>
+        normalizeTravelTimes(
+          await collectLtaEndpoint(
+            "/EstTravelTimes",
+            LtaEstTravelTimesResponseSchema,
+            {
+              pageSize: 500,
+              maxPages: 5,
+              concurrency: 2,
+              signal: pageSignal,
+            },
+          ),
         ),
       ),
     { signal },

@@ -468,3 +468,63 @@ describe("getFlights ADS-B v2 primary & fallback chain", () => {
     expect(byIcao.has("76C103")).toBe(false);
   });
 });
+
+describe("getFlights shared cache", () => {
+  test("one caller aborting does not drop route enrichment for other callers", async () => {
+    let releaseRoute: () => void = () => {};
+    const routeGate = new Promise<void>((resolve) => {
+      releaseRoute = resolve;
+    });
+    let markRouteStarted: () => void = () => {};
+    const routeStarted = new Promise<void>((resolve) => {
+      markRouteStarted = resolve;
+    });
+
+    const result = await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("api.adsb.lol")) {
+          return success({
+            now: 1_760_000_000_000,
+            ac: [
+              airplanesLiveAc("76c201", {
+                flight: "SIA999",
+                // Cross-track: only a route lookup can confirm outbound.
+                track: 90,
+                alt_baro: 10_000,
+              }),
+            ],
+          });
+        }
+        if (url.includes("api.adsbdb.com/v0/callsign/SIA999")) {
+          markRouteStarted();
+          await routeGate;
+          return success({
+            response: {
+              flightroute: {
+                airline: { name: "Singapore Airlines" },
+                origin: { iata_code: "SIN", icao_code: "WSSS" },
+                destination: { iata_code: "NRT", icao_code: "RJAA" },
+              },
+            },
+          });
+        }
+        return fail(404);
+      },
+      async () => {
+        const controller = new AbortController();
+        const aborted = getFlights(controller.signal);
+        await routeStarted;
+        controller.abort();
+        await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+
+        releaseRoute();
+        return getFlights();
+      },
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].icao24).toBe("76C201");
+    expect(result[0].direction).toBe("outbound");
+  });
+});

@@ -689,3 +689,58 @@ describe("normalizeTravelTimes & getTravelTimes", () => {
     });
   });
 });
+
+describe("getTravelTimes shared cache", () => {
+  test("one caller aborting does not poison the shared travel time cache", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let markStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+
+    const result = await withFetch(
+      async (_input, init) => {
+        markStarted();
+        return new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("aborted", "AbortError")),
+            { once: true },
+          );
+          void gate.then(() =>
+            resolve(
+              Response.json({
+                value: [
+                  {
+                    Name: "BKE",
+                    Direction: 1,
+                    FarEndPoint: "WOODLANDS CHECKPOINT",
+                    StartPoint: "BKE/PIE INTERCHANGE",
+                    EndPoint: "WOODLANDS CHECKPOINT",
+                    EstTime: 11,
+                  },
+                ],
+              }),
+            ),
+          );
+        });
+      },
+      async () => {
+        const controller = new AbortController();
+        const aborted = getTravelTimes(controller.signal);
+        await started;
+        controller.abort();
+        await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+
+        release();
+        return getTravelTimes();
+      },
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].expressway).toBe("BKE");
+  });
+});
