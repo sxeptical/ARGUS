@@ -18,7 +18,8 @@ const BUSROUTER_ROUTES_FALLBACK_URL =
 const BUS_ROUTES_TIMEOUT_MS = 90_000;
 const BUS_ROUTES_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const BUS_ROUTES_PAGE_SIZE = 500;
-const BUS_ROUTES_PAGE_CONCURRENCY = 4;
+/** ~54 pages at 500 rows; 8-way batches keep the cold walk well inside the route deadline. */
+const BUS_ROUTES_PAGE_CONCURRENCY = 8;
 /** Safety cap above the known ~26–27k-row BusRoutes dataset (500 rows/page). */
 export const BUS_ROUTES_MAX_PAGES = 128;
 const BUSROUTER_GEOMETRY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -510,7 +511,12 @@ export const getBusRoute = async (
     });
   }
 
-  const stopsCatalog = await getBusStops(signal);
+  // Stops and road geometry are independent after the service lookup, so a
+  // cold route request no longer pays for them one after the other.
+  const [stopsCatalog, geometryIndex] = await Promise.all([
+    getBusStops(signal),
+    getBusRouterGeometryIndex(signal),
+  ]);
   const stopByCode = new Map(
     stopsCatalog.map((stop) => [stop.BusStopCode, stop]),
   );
@@ -581,7 +587,6 @@ export const getBusRoute = async (
   const preferredDir =
     matchingDirections.length === 1 ? matchingDirections[0] : null;
 
-  const geometryIndex = await getBusRouterGeometryIndex(signal);
   let patterns =
     geometryIndex.get(serviceKey) ??
     geometryIndex.get(normalizedService) ??

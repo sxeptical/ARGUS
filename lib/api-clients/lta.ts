@@ -188,7 +188,7 @@ export const getBusStops = (signal?: AbortSignal): Promise<BusStop[]> =>
         collectLtaEndpoint("/BusStops", LtaBusStopsResponseSchema, {
           pageSize: 500,
           maxPages: 20,
-          concurrency: 4,
+          concurrency: 6,
           signal: pageSignal,
         }),
       ),
@@ -541,7 +541,7 @@ export const getCarparkAvailability = (
               pageSize: 500,
               maxPages: 12,
               service: "lta",
-              concurrency: 3,
+              concurrency: 4,
               signal: pageSignal,
             },
           ),
@@ -790,7 +790,7 @@ export const getTravelTimes = (
             {
               pageSize: 500,
               maxPages: 5,
-              concurrency: 2,
+              concurrency: 4,
               signal: pageSignal,
             },
           ),
