@@ -291,7 +291,11 @@ export const normalizeTrafficIncidents = (
     }
     const type = incident.Type.trim().toUpperCase();
     const scale = 10 ** INCIDENT_COORD_DECIMALS;
-    const base = `${type}|${Math.floor(incident.Latitude * scale)}|${Math.floor(incident.Longitude * scale)}`;
+    // Floating-point multiplication can land just below an exact 4-decimal
+    // value (1.3013 * 10000 = 13012.999…), so nudge before flooring.
+    const quantize = (value: number): number =>
+      Math.floor(value * scale + 1e-6);
+    const base = `${type}|${quantize(incident.Latitude)}|${quantize(incident.Longitude)}`;
     const occurrence = occurrences.get(base) ?? 0;
     occurrences.set(base, occurrence + 1);
     const id = createHash("sha256")

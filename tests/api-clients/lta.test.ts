@@ -773,7 +773,7 @@ describe("normalizeTrafficIncidents identity", () => {
   const idsByMessage = (rows: ReturnType<typeof normalizeTrafficIncidents>) =>
     new Map(rows.map((row) => [row.message, row.id]));
 
-  test("keeps identities when one duplicate clears", () => {
+  test("keeps identities when a nearby incident clears", () => {
     const cellA = incident({
       Latitude: 1.30011,
       Longitude: 103.80011,
@@ -799,7 +799,7 @@ describe("normalizeTrafficIncidents identity", () => {
     expect(after.get("C")).toBe(before.get("C"));
   });
 
-  test("keeps existing identities when a new duplicate appears", () => {
+  test("keeps existing identities when a nearby incident appears", () => {
     const cellA = incident({
       Latitude: 1.30011,
       Longitude: 103.80011,
@@ -855,6 +855,51 @@ describe("normalizeTrafficIncidents identity", () => {
     expect(reverse.get("C")).toBe(forward.get("C"));
   });
 
+  test("same-cell duplicates stay unique but renumber when one clears", () => {
+    const first = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const second = incident({
+      Latitude: 1.30015,
+      Longitude: 103.80015,
+      Message: "B",
+    });
+
+    const before = idsByMessage(normalizeTrafficIncidents([first, second]));
+    expect(new Set(before.values()).size).toBe(2);
+
+    const after = idsByMessage(normalizeTrafficIncidents([second]));
+    // Documented ambiguity: without a real id, removing the first co-located
+    // row moves the survivor into the first occurrence slot.
+    expect(after.get("B")).not.toBe(before.get("B"));
+  });
+
+  test("same-cell duplicates swap ids when the feed order changes", () => {
+    const first = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const second = incident({
+      Latitude: 1.30015,
+      Longitude: 103.80015,
+      Message: "B",
+    });
+
+    const forward = idsByMessage(
+      normalizeTrafficIncidents([first, second]),
+    );
+    const reverse = idsByMessage(
+      normalizeTrafficIncidents([second, first]),
+    );
+
+    expect(new Set(forward.values()).size).toBe(2);
+    expect(reverse.get("A")).toBe(forward.get("B"));
+    expect(reverse.get("B")).toBe(forward.get("A"));
+  });
+
   test("keeps simultaneous incidents separate with unique ids and no lost rows", () => {
     const rows = normalizeTrafficIncidents([
       incident({ Message: "Crash on CTE" }),
@@ -869,5 +914,28 @@ describe("normalizeTrafficIncidents identity", () => {
 
     expect(rows).toHaveLength(4);
     expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+  });
+});
+
+describe("traffic incident quantization", () => {
+  test("keeps exact 4-decimal coordinates in the correct cell", () => {
+    const lower = normalizeTrafficIncidents([
+      {
+        Type: "Accident",
+        Latitude: 1.3012,
+        Longitude: 103.8,
+        Message: "lower",
+      },
+    ]);
+    const upper = normalizeTrafficIncidents([
+      {
+        Type: "Accident",
+        Latitude: 1.3013,
+        Longitude: 103.8,
+        Message: "upper",
+      },
+    ]);
+
+    expect(lower[0].id).not.toBe(upper[0].id);
   });
 });
