@@ -168,7 +168,12 @@ export const collectLtaEndpoint = <A>(
   collectLtaPages(
     (skip, signal) =>
       ltaGet(`${endpoint}?$skip=${skip}`, schema, undefined, signal).catch(
-        nullOn404,
+        (error) => {
+          // A 404 on the first page is a real "endpoint missing" failure, not
+          // an empty dataset: caching [] for 24h would hide the outage.
+          if (skip === 0) throw error;
+          return nullOn404(error);
+        },
       ),
     { ...options, service: "lta" },
   );
@@ -187,7 +192,7 @@ export const getBusStops = (signal?: AbortSignal): Promise<BusStop[]> =>
           signal: pageSignal,
         }),
       ),
-    { signal },
+    { signal, staleWhileRevalidateMs: 60_000 },
   );
 
 // `stopId` is validated by the route handler (see `BUS_STOP_ID_RE` in
@@ -207,7 +212,7 @@ export const getBusArrivals = (
       );
       return response.Services;
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 5_000 },
   );
 
 export const getTrafficCameras = (
@@ -240,7 +245,7 @@ export const getTrafficCameras = (
           location: cameraLocationLabel(camera.CameraID),
         }));
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 export const getTrafficIncidents = (
@@ -256,15 +261,58 @@ export const getTrafficIncidents = (
       );
       return normalizeTrafficIncidents(payload.value);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
-export const normalizeTrafficIncidents = (rows: ReadonlyArray<RawTrafficIncident>): TrafficIncident[] =>
-  rows.flatMap((incident) => {
-        if (!Number.isFinite(incident.Latitude) || !Number.isFinite(incident.Longitude)) return [];
-        const id = createHash("sha256").update(`${incident.Message}|${incident.Latitude}|${incident.Longitude}`).digest("hex").slice(0, 16);
-        return [{ id, type: incident.Type, lat: incident.Latitude, lng: incident.Longitude, message: incident.Message }];
-      });
+/**
+ * LTA incidents carry no stable public ID, only type, coordinates, and free
+ * text. Derive the ID from type plus a ~11 m coordinate cell (4-decimal floor),
+ * never the message: rewording keeps an incident's id, and membership or feed
+ * order changes do not renumber unrelated incidents.
+ *
+ * The remaining ambiguity is unavoidable without a real incident id: two
+ * same-type incidents inside the same ~11 m cell collide, so they get an
+ * occurrence suffix; if upstream reorders or removes one of those exact
+ * co-located rows their ids can swap. Jitter across a cell boundary can also
+ * change an id. Every valid row is still returned with a unique id.
+ */
+const INCIDENT_COORD_DECIMALS = 4;
+
+export const normalizeTrafficIncidents = (
+  rows: ReadonlyArray<RawTrafficIncident>,
+): TrafficIncident[] => {
+  const occurrences = new Map<string, number>();
+  return rows.flatMap((incident) => {
+    if (
+      !Number.isFinite(incident.Latitude) ||
+      !Number.isFinite(incident.Longitude)
+    ) {
+      return [];
+    }
+    const type = incident.Type.trim().toUpperCase();
+    const scale = 10 ** INCIDENT_COORD_DECIMALS;
+    // Floating-point multiplication can land just below an exact 4-decimal
+    // value (1.3013 * 10000 = 13012.999…), so nudge before flooring.
+    const quantize = (value: number): number =>
+      Math.floor(value * scale + 1e-6);
+    const base = `${type}|${quantize(incident.Latitude)}|${quantize(incident.Longitude)}`;
+    const occurrence = occurrences.get(base) ?? 0;
+    occurrences.set(base, occurrence + 1);
+    const id = createHash("sha256")
+      .update(`${base}|${occurrence}`)
+      .digest("hex")
+      .slice(0, 16);
+    return [
+      {
+        id,
+        type: incident.Type,
+        lat: incident.Latitude,
+        lng: incident.Longitude,
+        message: incident.Message,
+      },
+    ];
+  });
+};
 
 const TRAIN_ALERTS_CACHE_TTL_MS = 60 * 1000;
 
@@ -336,7 +384,7 @@ export const getTrainServiceAlerts = (
       normalizeTrainServiceAlerts(
         await ltaGet("/TrainServiceAlerts", LtaTrainServiceAlertsResponseSchema),
       ),
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 // LTA publishes platform crowd density in 10-minute windows.
@@ -346,21 +394,13 @@ const TRAIN_CROWDS_STALE_FALLBACK_MS = 30 * 60 * 1000;
 const TRAIN_CROWDS_BATCH_SIZE = 3;
 const TRAIN_CROWDS_BATCH_DELAY_MS = 100;
 
-const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => {
-    if (ms <= 0 || signal?.aborted) {
+    if (ms <= 0) {
       resolve();
       return;
     }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
+    setTimeout(resolve, ms);
   });
 
 /** Merge per-line PCDRealTime payloads; a null payload is a failed line. */
@@ -411,10 +451,12 @@ export const getTrainCrowds = (signal?: AbortSignal): Promise<TrainCrowds> =>
       let firstFailure: unknown = null;
       let rateLimited = false;
 
-      // Pace requests in small batches instead of bursting all 11 lines at once,
-      // and stop early if LTA's gateway signals a rate-limit quota violation.
+      // Pace requests in small batches instead of bursting all 11 lines at
+      // once. The delay is producer-owned: a caller disconnect must not change
+      // the shared producer's request pacing. Stop early if LTA's gateway
+      // signals a rate-limit quota violation.
       for (let i = 0; i < pending.length && !rateLimited; i += TRAIN_CROWDS_BATCH_SIZE) {
-        if (i > 0) await sleep(TRAIN_CROWDS_BATCH_DELAY_MS, signal);
+        if (i > 0) await sleep(TRAIN_CROWDS_BATCH_DELAY_MS);
         const batch = pending.slice(i, i + TRAIN_CROWDS_BATCH_SIZE);
         const settled = await Promise.allSettled(
           batch.map(([code]) =>
@@ -531,7 +573,7 @@ export const getCarparkAvailability = (
           ),
         ),
       ),
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 // LTA regenerates the EV batch snapshot every five minutes.
@@ -613,7 +655,7 @@ export const getEvChargingLocations = (
       );
       return normalizeEvChargingLocations(file.evLocationsData);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 // LTA refreshes TrafficSpeedBands and EstTravelTimes every five minutes.
@@ -623,6 +665,7 @@ const TRAFFIC_SPEEDS_CACHE_TTL_MS = 5 * 60 * 1000;
 const TRAFFIC_SPEEDS_STALE_FALLBACK_MS = 20 * 60 * 1000;
 const TRAFFIC_SPEEDS_TIMEOUT_MS = 18_000;
 const TRAVEL_TIMES_CACHE_TTL_MS = 5 * 60 * 1000;
+const TRAVEL_TIMES_TIMEOUT_MS = 18_000;
 
 /**
  * Filter TrafficSpeedBands rows to valid expressway links. Keeps the map
@@ -725,7 +768,7 @@ export const getTrafficSpeedBands = (
         throw error;
       }
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 export const normalizeTravelTimes = (
@@ -764,18 +807,20 @@ export const getTravelTimes = (
   cache.get(
     "est-travel-times",
     TRAVEL_TIMES_CACHE_TTL_MS,
-    async () =>
-      normalizeTravelTimes(
-        await collectLtaEndpoint(
-          "/EstTravelTimes",
-          LtaEstTravelTimesResponseSchema,
-          {
-            pageSize: 500,
-            maxPages: 5,
-            concurrency: 2,
-            signal,
-          },
+    () =>
+      withTimeout("lta-travel-times", TRAVEL_TIMES_TIMEOUT_MS, async (pageSignal) =>
+        normalizeTravelTimes(
+          await collectLtaEndpoint(
+            "/EstTravelTimes",
+            LtaEstTravelTimesResponseSchema,
+            {
+              pageSize: 500,
+              maxPages: 5,
+              concurrency: 2,
+              signal: pageSignal,
+            },
+          ),
         ),
       ),
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );

@@ -45,9 +45,11 @@ export function createRateLimiter() {
       const key = `${options.scope ?? "global"}:${ip}`;
       const now = Date.now();
 
-      evictOldestIfNeeded(key);
       const entry = windows.get(key);
       if (!entry || now - entry.windowStart > windowMs) {
+        // Only a new key grows the map; refreshing an existing (or expired)
+        // key must not evict another client's live entry.
+        if (!entry) evictOldestIfNeeded(key);
         windows.set(key, { count: 1, windowStart: now });
         return { allowed: true, remaining: maxRequests - 1, resetMs: windowMs };
       }

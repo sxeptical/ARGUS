@@ -6,6 +6,7 @@ import {
 } from "@/types/schemas";
 import {
   collectLtaPages,
+  getBusStops,
   getCarparkAvailability,
   getEvChargingLocations,
   getTrafficCameras,
@@ -119,6 +120,46 @@ describe("collectLtaPages", () => {
 
 const runCameras = (fetchImpl: FetchStub) =>
   withFetch(fetchImpl, getTrafficCameras);
+
+const busStopRow = (code: string) => ({
+  BusStopCode: code,
+  RoadName: "TEST ROAD",
+  Description: `Stop ${code}`,
+  Latitude: 1.3,
+  Longitude: 103.8,
+});
+
+describe("getBusStops pagination", () => {
+  test("propagates a 404 on the first page instead of caching an empty dataset", async () => {
+    const error = await rejection(
+      withFetch(async () => new Response("not found", { status: 404 }), getBusStops),
+    );
+    expect(error).toBeInstanceOf(ExternalApiError);
+    expect((error as ExternalApiError).status).toBe(404);
+
+    const stops = await withFetch(async () =>
+      Response.json({ value: [busStopRow("83121")] }), getBusStops);
+    expect(stops).toHaveLength(1);
+  });
+
+  test("treats a 404 after the first page as the end of pagination", async () => {
+    const urls: string[] = [];
+    const stops = await withFetch(async (input) => {
+      const url = String(input instanceof Request ? input.url : input);
+      urls.push(url);
+      const skip = Number(new URL(url).searchParams.get("$skip"));
+      if (skip === 0) {
+        return Response.json({
+          value: Array.from({ length: 500 }, (_, i) => busStopRow(`${skip + i}`)),
+        });
+      }
+      return new Response("not found", { status: 404 });
+    }, getBusStops);
+
+    expect(stops).toHaveLength(500);
+    expect(urls.some((url) => url.includes("$skip=500"))).toBe(true);
+  });
+});
 
 describe("getTrafficCameras", () => {
   test("keeps only cameras whose image URL is on the allowlisted host", async () => {
@@ -646,5 +687,255 @@ describe("normalizeTravelTimes & getTravelTimes", () => {
       farEndPoint: "WOODLANDS CHECKPOINT",
       estTimeMin: 11,
     });
+  });
+});
+
+describe("getTravelTimes shared cache", () => {
+  test("one caller aborting does not poison the shared travel time cache", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let markStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+
+    const result = await withFetch(
+      async (_input, init) => {
+        markStarted();
+        return new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("aborted", "AbortError")),
+            { once: true },
+          );
+          void gate.then(() =>
+            resolve(
+              Response.json({
+                value: [
+                  {
+                    Name: "BKE",
+                    Direction: 1,
+                    FarEndPoint: "WOODLANDS CHECKPOINT",
+                    StartPoint: "BKE/PIE INTERCHANGE",
+                    EndPoint: "WOODLANDS CHECKPOINT",
+                    EstTime: 11,
+                  },
+                ],
+              }),
+            ),
+          );
+        });
+      },
+      async () => {
+        const controller = new AbortController();
+        const aborted = getTravelTimes(controller.signal);
+        await started;
+        controller.abort();
+        await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+
+        release();
+        return getTravelTimes();
+      },
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].expressway).toBe("BKE");
+  });
+});
+
+describe("normalizeTrafficIncidents identity", () => {
+  const incident = (overrides: Record<string, unknown> = {}) => ({
+    Type: "Accident",
+    Latitude: 1.3521,
+    Longitude: 103.8198,
+    Message: "Crash on CTE",
+    ...overrides,
+  });
+
+  test("keeps the id stable when the message is reworded", () => {
+    const [before] = normalizeTrafficIncidents([incident()]);
+    const [after] = normalizeTrafficIncidents([
+      incident({ Message: "Accident along CTE, lane 1" }),
+    ]);
+    expect(after.id).toBe(before.id);
+  });
+
+  test("keeps the id stable across small coordinate jitter", () => {
+    const [before] = normalizeTrafficIncidents([incident()]);
+    const [after] = normalizeTrafficIncidents([
+      incident({ Latitude: 1.35215, Longitude: 103.81985 }),
+    ]);
+    expect(after.id).toBe(before.id);
+  });
+
+  const idsByMessage = (rows: ReturnType<typeof normalizeTrafficIncidents>) =>
+    new Map(rows.map((row) => [row.message, row.id]));
+
+  test("keeps identities when a nearby incident clears", () => {
+    const cellA = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const cellB = incident({
+      Latitude: 1.30021,
+      Longitude: 103.80021,
+      Message: "B",
+    });
+    const cellC = incident({
+      Latitude: 1.30031,
+      Longitude: 103.80031,
+      Message: "C",
+    });
+
+    const before = idsByMessage(
+      normalizeTrafficIncidents([cellA, cellB, cellC]),
+    );
+    const after = idsByMessage(normalizeTrafficIncidents([cellB, cellC]));
+
+    expect(after.get("B")).toBe(before.get("B"));
+    expect(after.get("C")).toBe(before.get("C"));
+  });
+
+  test("keeps existing identities when a nearby incident appears", () => {
+    const cellA = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const cellB = incident({
+      Latitude: 1.30021,
+      Longitude: 103.80021,
+      Message: "B",
+    });
+    const cellC = incident({
+      Latitude: 1.30031,
+      Longitude: 103.80031,
+      Message: "C",
+    });
+
+    const before = idsByMessage(normalizeTrafficIncidents([cellA, cellB]));
+    const after = idsByMessage(
+      normalizeTrafficIncidents([cellA, cellB, cellC]),
+    );
+
+    expect(after.get("A")).toBe(before.get("A"));
+    expect(after.get("B")).toBe(before.get("B"));
+    expect(new Set(after.values()).size).toBe(3);
+  });
+
+  test("keeps identities when the feed is reordered", () => {
+    const cellA = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const cellB = incident({
+      Latitude: 1.30021,
+      Longitude: 103.80021,
+      Message: "B",
+    });
+    const cellC = incident({
+      Latitude: 1.30031,
+      Longitude: 103.80031,
+      Message: "C",
+    });
+
+    const forward = idsByMessage(
+      normalizeTrafficIncidents([cellA, cellB, cellC]),
+    );
+    const reverse = idsByMessage(
+      normalizeTrafficIncidents([cellC, cellB, cellA]),
+    );
+
+    expect(reverse.get("A")).toBe(forward.get("A"));
+    expect(reverse.get("B")).toBe(forward.get("B"));
+    expect(reverse.get("C")).toBe(forward.get("C"));
+  });
+
+  test("same-cell duplicates stay unique but renumber when one clears", () => {
+    const first = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const second = incident({
+      Latitude: 1.30015,
+      Longitude: 103.80015,
+      Message: "B",
+    });
+
+    const before = idsByMessage(normalizeTrafficIncidents([first, second]));
+    expect(new Set(before.values()).size).toBe(2);
+
+    const after = idsByMessage(normalizeTrafficIncidents([second]));
+    // Documented ambiguity: without a real id, removing the first co-located
+    // row moves the survivor into the first occurrence slot.
+    expect(after.get("B")).not.toBe(before.get("B"));
+  });
+
+  test("same-cell duplicates swap ids when the feed order changes", () => {
+    const first = incident({
+      Latitude: 1.30011,
+      Longitude: 103.80011,
+      Message: "A",
+    });
+    const second = incident({
+      Latitude: 1.30015,
+      Longitude: 103.80015,
+      Message: "B",
+    });
+
+    const forward = idsByMessage(
+      normalizeTrafficIncidents([first, second]),
+    );
+    const reverse = idsByMessage(
+      normalizeTrafficIncidents([second, first]),
+    );
+
+    expect(new Set(forward.values()).size).toBe(2);
+    expect(reverse.get("A")).toBe(forward.get("B"));
+    expect(reverse.get("B")).toBe(forward.get("A"));
+  });
+
+  test("keeps simultaneous incidents separate with unique ids and no lost rows", () => {
+    const rows = normalizeTrafficIncidents([
+      incident({ Message: "Crash on CTE" }),
+      incident({ Message: "Second crash at the same gantry" }),
+      incident({ Type: "Roadwork", Message: "Lane closure" }),
+      incident({
+        Latitude: 1.36,
+        Longitude: 103.83,
+        Message: "Crash further away",
+      }),
+    ]);
+
+    expect(rows).toHaveLength(4);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(4);
+  });
+});
+
+describe("traffic incident quantization", () => {
+  test("keeps exact 4-decimal coordinates in the correct cell", () => {
+    const lower = normalizeTrafficIncidents([
+      {
+        Type: "Accident",
+        Latitude: 1.3012,
+        Longitude: 103.8,
+        Message: "lower",
+      },
+    ]);
+    const upper = normalizeTrafficIncidents([
+      {
+        Type: "Accident",
+        Latitude: 1.3013,
+        Longitude: 103.8,
+        Message: "upper",
+      },
+    ]);
+
+    expect(lower[0].id).not.toBe(upper[0].id);
   });
 });

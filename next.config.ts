@@ -17,7 +17,9 @@ const securityHeaders = [
   },
   {
     key: "Permissions-Policy",
-    value: "geolocation=(), microphone=(), camera=()",
+    // The map's GeolocateControl asks the browser for same-origin
+    // geolocation; everything else stays disabled.
+    value: "geolocation=(self), microphone=(), camera=()",
   },
 ];
 

@@ -8,6 +8,8 @@ import type { NewsItem } from "@/types";
 import { withTimeout } from "./http";
 
 const RSS_TIMEOUT_MS = 10_000;
+/** Arrays returned from a partial poll; invisible to JSON, used by cacheable. */
+const partialNewsSnapshots = new WeakSet<ReadonlyArray<NewsItem>>();
 const MAX_RSS_BYTES = 512 * 1024;
 const SAFE_URL_RE = /^https?:\/\//i;
 
@@ -205,6 +207,9 @@ const fetchRssText = async (url: string): Promise<string> => {
   return text;
 };
 
+export const isPartialNews = (items: ReadonlyArray<NewsItem>): boolean =>
+  partialNewsSnapshots.has(items);
+
 export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
   cache.get(
     "news",
@@ -227,7 +232,7 @@ export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
       }
 
       const seen = new Set<string>();
-      return succeeded
+      const items = succeeded
         .flat()
         .filter(isSingaporeRelevant)
         .filter((item) => {
@@ -243,9 +248,14 @@ export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
         }))
         .sort((a, b) => +new Date(b.publishedAt) - +new Date(a.publishedAt))
         .slice(0, 20);
+      if (succeeded.length < rssFeeds.length) {
+        partialNewsSnapshots.add(items);
+      }
+      return items;
     },
     {
       signal,
+      staleWhileRevalidateMs: 30_000,
       // Don't pin an empty list for the full window.
       ttlForValue: (items) => (items.length === 0 ? 60 * 1000 : 15 * 60 * 1000),
     },
