@@ -2,6 +2,7 @@ import { getBusArrivals } from "@/lib/api-clients";
 import {
   BUS_STOP_ID_RE,
   handle,
+  SHARED_FEED_CACHE,
   requiredQueryParam,
 } from "@/lib/route-utils";
 
@@ -9,7 +10,7 @@ export async function GET(request: Request) {
   return handle(
     request,
     "bus-arrivals",
-    { maxRequests: 90, serviceLabel: "Bus arrival data" },
+    { maxRequests: 90, serviceLabel: "Bus arrival data", sharedCache: SHARED_FEED_CACHE.live },
     (signal) => {
       const stopId = requiredQueryParam(
         request,
