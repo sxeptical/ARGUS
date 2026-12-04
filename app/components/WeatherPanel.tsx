@@ -42,6 +42,7 @@ import type {
   RegionalAirReadings,
   WeatherAlerts,
   WeatherData,
+  WeatherFeed,
   WeatherHistoryPoint,
 } from "@/types";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -70,6 +71,17 @@ const TONE_CLASSES: Record<AirQualityTone, string> = {
   warning: "text-warning",
   danger: "text-danger",
   muted: "text-muted",
+};
+
+const WEATHER_FEED_LABEL: Record<WeatherFeed, string> = {
+  forecast: "forecast",
+  psi: "PSI",
+  temperature: "temperature",
+  humidity: "humidity",
+  uv: "UV",
+  pm25: "PM2.5",
+  fourDay: "4-day forecast",
+  twentyFourHour: "24-hour forecast",
 };
 
 type BadgeColor = keyof typeof ACTIVE_METRIC_BADGE_CLASSES;
@@ -203,6 +215,7 @@ export default function WeatherPanel({
   const rainSummary = summarizeRainRow(storms, weather.rainOutlook, geoFilter);
   const uvValue =
     weather.uv === null ? "—" : `${weather.uv} (${weather.uvStatus})`;
+  const missingFeeds = weather.missingFeeds ?? [];
 
   return (
     <TerminalPanel
@@ -212,6 +225,16 @@ export default function WeatherPanel({
       contentClassName="min-h-40 xl:min-h-0"
     >
       <div className="space-y-2">
+        {missingFeeds.length > 0 ? (
+          <div
+            role="status"
+            className="border border-warning/40 bg-warning/8 px-2 py-1.5 text-[10px] leading-relaxed text-warning"
+          >
+            Unavailable from NEA:{" "}
+            {missingFeeds.map((feed) => WEATHER_FEED_LABEL[feed]).join(", ")}.
+            Other readings are current.
+          </div>
+        ) : null}
         <ExpandableRow
           label="Temperature"
           value={formatMetric(weather.temperature, "°C")}

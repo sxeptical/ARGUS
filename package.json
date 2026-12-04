@@ -11,6 +11,7 @@
     "lint": "eslint",
     "test": "bun test",
     "measure": "node ./scripts/measure.mjs",
+    "data:index": "bun scripts/generate-amenity-indexes.ts && bun scripts/generate-park-stats.mjs",
     "typecheck": "tsc --noEmit",
     "verify": "bun run typecheck && bun run lint && bun run build && BUNDLE_SIZE_REQUIRED=1 bun test"
   },

@@ -39,8 +39,12 @@ describe("parks loader", () => {
 
     const data = await retryParksData();
     expect(getParksSnapshot().status).toBe("ready");
-    expect(data.geojson.features.length).toBeGreaterThan(100);
-    expect(data.searchResults.length).toBeGreaterThan(100);
+    expect(data.geojson.features).toHaveLength(3000);
+    expect(data.searchResults).toHaveLength(462);
+    expect(
+      data.geojson.features.find((feature) => feature.properties.name === "Admiralty Park")
+        ?.properties,
+    ).toEqual({ kind: "park", name: "Admiralty Park", areaHa: 24.6 });
 
     // A second load is served from the module cache.
     await loadParksData();
@@ -62,7 +66,18 @@ describe("amenity loader", () => {
 
     const places = await retryAmenityPlaces("gym");
     expect(getAmenitySnapshot().statuses.gym).toBe("ready");
-    expect(places.length).toBeGreaterThan(100);
+    expect(places).toHaveLength(380);
+    expect(places[0]).toMatchObject({
+      id: "osm-node-12850170659",
+      name: "24/7 Fitness",
+      address: null,
+      lat: 1.299406,
+      lng: 103.847415,
+    });
+    expect(places.at(-1)).toMatchObject({
+      id: "osm-node-4476093992",
+      name: "Zion sport and ziva yoga",
+    });
     expect(getAmenitySnapshot().errors.gym).toBeUndefined();
 
     await loadAmenityPlaces("gym");
@@ -82,7 +97,14 @@ describe("park photos loader", () => {
     await expect(loadParkPhotos()).rejects.toThrow("HTTP 500");
     expect(getParkPhotosSnapshot().status).toBe("error");
     const photos = await retryParkPhotos();
-    expect(photos.size).toBeGreaterThan(10);
+    expect(photos.size).toBe(71);
+    expect(photos.get("Admiralty Park")).toHaveLength(2);
+    expect(photos.get("Admiralty Park")?.[0]).toMatchObject({
+      author: "Gemsdare",
+      license: "CC BY-SA 3.0",
+      source: "commons",
+      year: 2013,
+    });
     await loadParkPhotos();
     expect(calls).toBe(2);
   });

@@ -34,6 +34,7 @@ import { isTypingTarget } from "@/lib/keyboard";
 import { AMENITY_LAYER_BY_TYPE, AMENITY_LAYERS, buildAmenitySearchResults } from "@/lib/amenity-layers";
 import { findNearestCamera } from "@/lib/cameras";
 import { formatRadius, withinRadius } from "@/lib/geo-filter";
+import { isDataChangedMessage } from "@/lib/data-version";
 import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESULTS } from "@/lib/map-search";
 import { LAYER_BY_KEY } from "@/lib/layers";
 import { MRT_STATION_NAMES } from "@/lib/mrt-routing";
@@ -365,6 +366,12 @@ export default function Home() {
   const failedAmenityType = (Object.keys(amenityErrors) as AmenityType[]).find(
     (type) => sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
   );
+  const amenityDataChanged = failedAmenityType
+    ? isDataChangedMessage(amenityErrors[failedAmenityType])
+    : false;
+  const forecastDataChanged = isDataChangedMessage(forecastGeometry.error);
+  const parksDataChanged =
+    isDataChangedMessage(parksError) || isDataChangedMessage(parkPhotosError);
   const signalToneClass = (tone: "danger" | "warning" | "info" | "muted") =>
     tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : tone === "info" ? "text-info" : "text-muted";
   const radiusFilterPanel = (
@@ -437,10 +444,14 @@ export default function Home() {
           <span>{amenityErrors[failedAmenityType]}</span>
           <button
             type="button"
-            onClick={() => retryAmenity(failedAmenityType)}
+            onClick={() =>
+              amenityDataChanged
+                ? window.location.reload()
+                : retryAmenity(failedAmenityType)
+            }
             className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
           >
-            Retry
+            {amenityDataChanged ? "Reload" : "Retry"}
           </button>
         </div>
       ) : null}
@@ -453,10 +464,14 @@ export default function Home() {
           <span>Weather area outlines could not load. {forecastGeometry.error}</span>
           <button
             type="button"
-            onClick={forecastGeometry.retry}
+            onClick={
+              forecastDataChanged
+                ? () => window.location.reload()
+                : forecastGeometry.retry
+            }
             className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
           >
-            Retry
+            {forecastDataChanged ? "Reload" : "Retry"}
           </button>
         </div>
       ) : null}
@@ -477,12 +492,16 @@ export default function Home() {
           <button
             type="button"
             onClick={() => {
+              if (parksDataChanged) {
+                window.location.reload();
+                return;
+              }
               if (parksStatus === "error") retryParks();
               if (parkPhotosStatus === "error") retryParkPhotos();
             }}
             className="underline decoration-warning/40 underline-offset-2 hover:decoration-warning"
           >
-            Retry
+            {parksDataChanged ? "Reload" : "Retry"}
           </button>
         </div>
       ) : null}

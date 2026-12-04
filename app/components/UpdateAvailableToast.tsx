@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  getDataStaleSnapshot,
+  subscribeDataStale,
+} from "@/lib/data-version";
 
 const VERSION_CHECK_INTERVAL_MS = 60 * 1000;
 
@@ -29,6 +33,13 @@ export default function UpdateAvailableToast() {
   const initialVersionRef = useRef<string | null>(null);
   const dismissedVersionRef = useRef<string | null>(null);
   const [availableVersion, setAvailableVersion] = useState<string | null>(null);
+  // A stale data bundle already shows a reload banner in the page; don't stack
+  // a second "update available" prompt on top of it.
+  const dataStale = useSyncExternalStore(
+    subscribeDataStale,
+    getDataStaleSnapshot,
+    () => false,
+  );
 
   const checkForUpdate = useCallback(async () => {
     const latestVersion = await fetchDeploymentVersion();
@@ -68,7 +79,7 @@ export default function UpdateAvailableToast() {
     };
   }, [checkForUpdate]);
 
-  if (!availableVersion) return null;
+  if (!availableVersion || dataStale) return null;
 
   return (
     <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-50 border border-line-strong bg-surface-raised p-3 text-ink sm:right-4 sm:left-auto sm:bottom-4 sm:w-[360px]">
