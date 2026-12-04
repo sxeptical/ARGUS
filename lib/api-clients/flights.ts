@@ -29,8 +29,13 @@ const FLIGHT_TIMEOUT_MS = 6_000;
 const FLIGHTS_CACHE_TTL_MS = 15_000;
 const FLIGHTS_FALLBACK_KEY = "flights-sg-fallback";
 const FLIGHTS_FALLBACK_MAX_AGE_MS = 10 * 60 * 1000;
-/** A budget-truncated snapshot should be retried soon, but not on every poll. */
-const FLIGHTS_PARTIAL_CACHE_TTL_MS = 5_000;
+/**
+ * A budget-truncated snapshot is no-store at the CDN but still lives in the
+ * server cache for one client poll (15 s) plus the 5 s stale window, so a
+ * 15 s poll is served from memory while the slow refresh runs in the
+ * background. Worst-case memory age is 20 s, inside the documented 25 s.
+ */
+const FLIGHTS_PARTIAL_CACHE_TTL_MS = 15_000;
 
 /** Arrays returned before enrichment finished; invisible to JSON. */
 const partialFlightSnapshots = new WeakSet<ReadonlyArray<FlightState>>();
@@ -565,13 +570,13 @@ export const filterToSingaporeInboundOutbound = async (
   flights: FlightState[],
   deadlineMs: number = Date.now() + FLIGHT_PRODUCER_BUDGET_MS,
 ): Promise<FlightState[]> => {
-  if (flights.length === 0) return [];
   if (Date.now() >= deadlineMs) {
     return finalizeFilteredFlights(
       flights.map(classifyWithoutRoute),
       true,
     );
   }
+  if (flights.length === 0) return [];
 
   const results = new Array<FlightState | null | undefined>(flights.length);
   let nextIndex = 0;
@@ -665,7 +670,12 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         FLIGHTS_FALLBACK_KEY,
         FLIGHTS_FALLBACK_MAX_AGE_MS,
       );
-      if (!fallback) return [];
+      if (!fallback) {
+        if (!partial) return [];
+        const marked: FlightState[] = [];
+        partialFlightSnapshots.add(marked);
+        return marked;
+      }
       if (!partial) return fallback;
       // A budget-truncated poll can still show yesterday's complete snapshot,
       // but the response must not be shared or overwrite the fallback.

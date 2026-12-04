@@ -678,10 +678,141 @@ describe("flight enrichment budget", () => {
           expect(isPartialFlightSnapshot(result)).toBe(true);
           expect(cache.peek("flights-sg-fallback", 10 * 60 * 1000)).toBeNull();
 
-          // The partial snapshot uses a short TTL, so a later poll retries.
-          now += 11_000;
+          // Past the 15 s TTL + 5 s stale window, a later poll retries.
+          now += 21_000;
           await getFlights();
           expect(adsbCalls).toBe(2);
+        },
+      );
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("marks an empty budget-truncated snapshot as partial", async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    let releaseFlights: () => void = () => {};
+    const flightsGate = new Promise<void>((resolve) => {
+      releaseFlights = resolve;
+    });
+    let markFetchStarted: () => void = () => {};
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+    try {
+      await withFetch(
+        async (input) => {
+          if (String(input).includes("api.adsb.lol")) {
+            markFetchStarted();
+            await flightsGate;
+            return success({
+              now: 1_760_000_000_000,
+              ac: [
+                airplanesLiveAc("76f100", {
+                  flight: "TRN100",
+                  track: 90,
+                  alt_baro: 8_000,
+                }),
+              ],
+            });
+          }
+          throw new Error("fallbacks must not be called");
+        },
+        async () => {
+          const pending = getFlights();
+          await fetchStarted;
+          now += 20_000;
+          releaseFlights();
+          const result = await pending;
+
+          expect(result).toEqual([]);
+          expect(isPartialFlightSnapshot(result)).toBe(true);
+          expect(cache.peek("flights-sg-fallback", 10 * 60 * 1000)).toBeNull();
+        },
+      );
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("a 15 s poll is served from a partial cache while refresh runs", async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    let phase = 1;
+    let releaseFirst: () => void = () => {};
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let markFirstStarted: () => void = () => {};
+    const firstStarted = new Promise<void>((resolve) => {
+      markFirstStarted = resolve;
+    });
+    let releaseSlow: () => void = () => {};
+    const slowGate = new Promise<void>((resolve) => {
+      releaseSlow = resolve;
+    });
+    let markSlowStarted: () => void = () => {};
+    const slowStarted = new Promise<void>((resolve) => {
+      markSlowStarted = resolve;
+    });
+
+    const transit = () =>
+      success({
+        now: 1_760_000_000_000,
+        ac: [
+          airplanesLiveAc("76f200", {
+            flight: "TRN200",
+            track: 90,
+            alt_baro: 8_000,
+          }),
+        ],
+      });
+
+    try {
+      await withFetch(
+        async (input) => {
+          const url = String(input);
+          if (url.includes("api.adsb.lol")) {
+            if (phase === 1) {
+              markFirstStarted();
+              await firstGate;
+              return transit();
+            }
+            markSlowStarted();
+            await slowGate;
+            return transit();
+          }
+          if (isRouteLookup(url)) return fail(404);
+          throw new Error("fallbacks must not be called");
+        },
+        async () => {
+          const firstPending = getFlights();
+          await firstStarted;
+          now += 20_000;
+          releaseFirst();
+          const first = await firstPending;
+          expect(isPartialFlightSnapshot(first)).toBe(true);
+
+          // The client polls 15 s later. The partial entry must be served
+          // immediately while its slow refresh runs in the background.
+          now += 15_000;
+          phase = 2;
+          const started = Date.now();
+          const second = await Promise.race([
+            getFlights(),
+            new Promise<never>((_, reject) => {
+              setTimeout(() => reject(new Error("waited on slow refresh")), 200);
+            }),
+          ]);
+          expect(Date.now() - started).toBeLessThan(100);
+          expect(isPartialFlightSnapshot(second)).toBe(true);
+
+          await slowStarted;
+          releaseSlow();
+          await new Promise((resolve) => setTimeout(resolve, 50));
         },
       );
     } finally {
