@@ -17,11 +17,47 @@ export async function GET(request: Request) {
   );
 }
 
-async function readSubmission(request: Request) {
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).length > FEEDBACK_BODY_MAX_BYTES) {
-    throw new BadRequestError({ message: "Feedback is too long" });
+const tooLong = (): BadRequestError =>
+  new BadRequestError({ message: "Feedback is too long" });
+
+/**
+ * Read the request body up to `maxBytes`. The declared length is rejected
+ * before touching the stream, and the stream is cancelled as soon as it
+ * crosses the cap so an oversized body is never fully buffered.
+ */
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<string> {
+  const declared = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) throw tooLong();
+
+  const body = request.body;
+  if (!body) return "";
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let received = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw tooLong();
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
   }
+  return text + decoder.decode();
+}
+
+async function readSubmission(request: Request) {
+  const raw = await readBodyWithLimit(request, FEEDBACK_BODY_MAX_BYTES);
   let body: unknown;
   try {
     body = JSON.parse(raw);
