@@ -298,6 +298,40 @@ describe("cache", () => {
       expect(calls).toBe(2);
     });
 
+    test("honours a 429 cooldown after the stale window ends", async () => {
+      const cache = createCache();
+      let calls = 0;
+      const producer = async () => {
+        calls += 1;
+        if (calls === 1) return "last-good";
+        throw new ExternalApiError({
+          service: "test",
+          status: 429,
+          message: "rate limited",
+        });
+      };
+      const options = { staleWhileRevalidateMs: 100, negativeTtlMs: 1_000 };
+
+      expect(await cache.get("swr-cooldown", 1, producer, options)).toBe(
+        "last-good",
+      );
+      await sleep(5);
+      expect(await cache.get("swr-cooldown", 1, producer, options)).toBe(
+        "last-good",
+      );
+      await sleep(120);
+
+      const error = await cache
+        .get("swr-cooldown", 1, producer, options)
+        .then(
+          () => null,
+          (cause: unknown) => cause,
+        );
+      expect(error).toBeInstanceOf(ExternalApiError);
+      expect((error as ExternalApiError).status).toBe(429);
+      expect(calls).toBe(2);
+    });
+
     test("stops serving the stale success once its stale window ends", async () => {
       const cache = createCache();
       let calls = 0;

@@ -22,6 +22,8 @@ interface CacheEntry {
   readonly ttlMs: number;
   /** A background refresh failed; do not start another before this time. */
   readonly retryAt?: number;
+  /** The failure to return while that cooldown is active. */
+  readonly retryError?: unknown;
 }
 
 export interface CacheGetOptions<A> {
@@ -104,6 +106,7 @@ export function createCache() {
     entries.set(key, {
       ...entry,
       retryAt: Date.now() + negativeTtlFor(error, negativeTtlMs),
+      retryError: error,
     });
     return true;
   };
@@ -117,7 +120,7 @@ export function createCache() {
     get<A>(
       key: string,
       ttlMs: number,
-      producer: () => Promise<A>,
+      producer: (context: { readonly background: boolean }) => Promise<A>,
       options: CacheGetOptions<A> = {},
     ): Promise<A> {
       const current = entries.get(key);
@@ -134,7 +137,8 @@ export function createCache() {
 
       // Async wrapper so a producer that throws synchronously still rejects.
       const start = (mode: "foreground" | "background" = "foreground"): Promise<A> => {
-        const run: Promise<A> = (async () => producer())()
+        const run: Promise<A> = (async () =>
+          producer({ background: mode === "background" }))()
           .then(
             (value) => {
               const entryTtl = options.ttlForValue
@@ -189,6 +193,18 @@ export function createCache() {
             options.signal,
           );
         }
+      }
+
+      // The stale window is over, but a failed background refresh may still
+      // be cooling down. Reject with its error instead of hitting upstream
+      // early; never extend the stale value past its bound.
+      if (
+        current &&
+        !current.failed &&
+        current.retryError !== undefined &&
+        (current.retryAt ?? 0) > Date.now()
+      ) {
+        return Promise.reject(current.retryError);
       }
 
       const pending = inFlight.get(key) as Promise<A> | undefined;
