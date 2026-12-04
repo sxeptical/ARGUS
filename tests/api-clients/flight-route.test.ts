@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { getFlightRoute } from "@/lib/api-clients/flight-route";
+import {
+  getFlightRoute,
+  getRouteLookupStats,
+} from "@/lib/api-clients/flight-route";
 import { withFetch } from "../helpers/upstream";
 
 describe("getFlightRoute", () => {
@@ -449,6 +452,91 @@ describe("getFlightRoute priority", () => {
 
     expect(peak).toBe(15);
     expect(Date.now() - started).toBeLessThan(350);
+  });
+
+  test("promotion releases the activated priority and keeps background capped", async () => {
+    const initial = Array.from({ length: 20 }, (_, i) => `BGP${i}`);
+    const extra = Array.from({ length: 8 }, (_, i) => `BGE${i}`);
+    const all = [...initial, ...extra];
+    const delayFor = (callsign: string): number => {
+      if (callsign === "BGP10") return 50;
+      if (callsign.startsWith("BGE")) return 300;
+      return 500;
+    };
+    const activeRefreshCalls = new Set<string>();
+    let backgroundPeak = 0;
+    let refreshing = false;
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      await withFetch(
+        async (input) => {
+          const url = String(input);
+          const callsign =
+            url.match(/\/callsign\/([^/?]+)/)?.[1] ?? "";
+          if (!refreshing) return Response.json(routePayload);
+          if (!url.includes("api.adsbdb.com")) {
+            return new Response("not found", { status: 404 });
+          }
+          // BGP10 is the promoted user request; every other refresh is
+          // background work and must keep the cap.
+          if (callsign !== "BGP10") {
+            activeRefreshCalls.add(callsign);
+            backgroundPeak = Math.max(
+              backgroundPeak,
+              activeRefreshCalls.size,
+            );
+          }
+          await new Promise((resolve) =>
+            setTimeout(resolve, delayFor(callsign)),
+          );
+          activeRefreshCalls.delete(callsign);
+          return Response.json(routePayload);
+        },
+        async () => {
+          await Promise.all(all.map((callsign) => getFlightRoute(callsign)));
+          now += 6 * 60 * 60 * 1000 + 1;
+          refreshing = true;
+
+          await Promise.all(
+            initial.map((callsign) => getFlightRoute(callsign)),
+          );
+          await new Promise((resolve) => setTimeout(resolve, 20));
+
+          // BGP10 is queued behind the first eight background lookups.
+          await getFlightRoute("BGP10");
+          await new Promise((resolve) => setTimeout(resolve, 80));
+
+          // The promoted slot has been released. Start more background work:
+          // a stale counter would let a ninth background lookup run.
+          await Promise.all(
+            extra.map((callsign) => getFlightRoute(callsign)),
+          );
+          await new Promise((resolve) => setTimeout(resolve, 50));
+
+          expect(backgroundPeak).toBeLessThanOrEqual(8);
+          expect(getRouteLookupStats().background).toBeLessThanOrEqual(8);
+
+          const deadline = Date.now() + 5_000;
+          while (
+            getRouteLookupStats().active > 0 &&
+            Date.now() < deadline
+          ) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          expect(getRouteLookupStats()).toEqual({
+            active: 0,
+            user: 0,
+            enrichment: 0,
+            background: 0,
+            queued: 0,
+          });
+        },
+      );
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   test("throws and timeouts release their limiter slots", async () => {

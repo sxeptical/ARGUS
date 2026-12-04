@@ -77,13 +77,32 @@ interface QueuedRouteLookup {
   readonly id: string;
   priority: FlightRoutePriority;
   readonly sequence: number;
-  readonly resolve: () => void;
+  readonly resolve: (priority: FlightRoutePriority) => void;
 }
 
 let activeRouteLookups = 0;
 let activeBackgroundLookups = 0;
+let activeUserLookups = 0;
+let activeEnrichmentLookups = 0;
 let lookupSequence = 0;
 const queuedRouteLookups: QueuedRouteLookup[] = [];
+
+export interface RouteLookupStats {
+  readonly active: number;
+  readonly user: number;
+  readonly enrichment: number;
+  readonly background: number;
+  readonly queued: number;
+}
+
+/** Read-only diagnostics for the shared limiter. */
+export const getRouteLookupStats = (): RouteLookupStats => ({
+  active: activeRouteLookups,
+  user: activeUserLookups,
+  enrichment: activeEnrichmentLookups,
+  background: activeBackgroundLookups,
+  queued: queuedRouteLookups.length,
+});
 
 const canStartRouteLookup = (priority: FlightRoutePriority): boolean => {
   if (priority === "user") {
@@ -106,12 +125,18 @@ const sortRouteQueue = (): void => {
 
 const activateRouteLookup = (priority: FlightRoutePriority): void => {
   activeRouteLookups += 1;
-  if (priority === "background") activeBackgroundLookups += 1;
+  if (priority === "user") activeUserLookups += 1;
+  else if (priority === "enrichment") activeEnrichmentLookups += 1;
+  else activeBackgroundLookups += 1;
 };
 
 const deactivateRouteLookup = (priority: FlightRoutePriority): void => {
   activeRouteLookups = Math.max(0, activeRouteLookups - 1);
-  if (priority === "background") {
+  if (priority === "user") {
+    activeUserLookups = Math.max(0, activeUserLookups - 1);
+  } else if (priority === "enrichment") {
+    activeEnrichmentLookups = Math.max(0, activeEnrichmentLookups - 1);
+  } else {
     activeBackgroundLookups = Math.max(0, activeBackgroundLookups - 1);
   }
 };
@@ -126,7 +151,7 @@ const drainRouteQueue = (): void => {
     }
     queuedRouteLookups.splice(index, 1);
     activateRouteLookup(entry.priority);
-    entry.resolve();
+    entry.resolve(entry.priority);
     // Restart at the head: newly opened capacity still respects priority.
     index = 0;
   }
@@ -135,7 +160,7 @@ const drainRouteQueue = (): void => {
 const acquireRouteLookup = (
   id: string,
   priority: FlightRoutePriority,
-): Promise<void> =>
+): Promise<FlightRoutePriority> =>
   new Promise((resolve) => {
     queuedRouteLookups.push({
       id,
@@ -170,11 +195,12 @@ const withRouteLookupSlot = async <A>(
   priority: FlightRoutePriority,
   run: () => Promise<A>,
 ): Promise<A> => {
-  await acquireRouteLookup(id, priority);
+  const activePriority = await acquireRouteLookup(id, priority);
   try {
     return await run();
   } finally {
-    releaseRouteLookup(priority);
+    // Promotion may have changed the priority while this waited in the queue.
+    releaseRouteLookup(activePriority);
   }
 };
 
