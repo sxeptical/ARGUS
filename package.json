@@ -10,6 +10,7 @@
     "start": "NODE_OPTIONS='--network-family-autoselection-attempt-timeout=1000' next start",
     "lint": "eslint",
     "test": "bun test",
+    "measure": "node ./scripts/measure.mjs",
     "typecheck": "tsc --noEmit",
     "verify": "bun run typecheck && bun run lint && bun test && bun run build"
   },
