@@ -34,7 +34,7 @@ import { isTypingTarget } from "@/lib/keyboard";
 import { AMENITY_LAYER_BY_TYPE, AMENITY_LAYERS, buildAmenitySearchResults } from "@/lib/amenity-layers";
 import { findNearestCamera } from "@/lib/cameras";
 import { formatRadius, withinRadius } from "@/lib/geo-filter";
-import { isDataChangedMessage } from "@/lib/data-version";
+import { DATA_CHANGED_MESSAGE, isDataChangedMessage } from "@/lib/data-version";
 import { buildBusStopSearchResults, isSearchResultShown, MRT_STATION_SEARCH_RESULTS } from "@/lib/map-search";
 import { LAYER_BY_KEY } from "@/lib/layers";
 import { MRT_STATION_NAMES } from "@/lib/mrt-routing";
@@ -79,8 +79,8 @@ export default function Home() {
     geoFilterRadiusM,
     amenityFilters,
     amenityVersion,
+    amenityErrorCauses,
     amenityErrors,
-    amenityIndexError,
     amenityIndexStatus,
     amenityStatuses,
     retryAmenity,
@@ -367,7 +367,9 @@ export default function Home() {
     ? `${formatRadius(geoFilter.radiusM)} radius`
     : undefined;
   const failedAmenityTypes = (Object.keys(amenityErrors) as AmenityType[]).filter(
-    (type) => sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
+    (type) =>
+      amenityErrorCauses[type] === "own" &&
+      sensorVisibility[AMENITY_LAYER_BY_TYPE.get(type)!.layer],
   );
   // A changed bundle needs a reload, so it wins over failures a retry can fix.
   const changedAmenityType = failedAmenityTypes.find((type) =>
@@ -447,10 +449,7 @@ export default function Home() {
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
-          <span>
-            Amenity counts and marker positions could not load
-            {amenityIndexError ? `: ${amenityIndexError}` : "."}
-          </span>
+          <span>Amenity counts and marker positions could not load.</span>
           <button
             type="button"
             onClick={retryAmenityIndex}
@@ -473,7 +472,11 @@ export default function Home() {
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
-          <span>{amenityErrors[failedAmenityType]}</span>
+          <span>
+            {amenityDataChanged
+              ? DATA_CHANGED_MESSAGE
+              : `Could not load ${failedAmenityType} places.`}
+          </span>
           <button
             type="button"
             onClick={() =>
@@ -493,7 +496,11 @@ export default function Home() {
           role="status"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
-          <span>Weather area outlines could not load. {forecastGeometry.error}</span>
+          <span>
+            {forecastDataChanged
+              ? DATA_CHANGED_MESSAGE
+              : "Weather area outlines could not load."}
+          </span>
           <button
             type="button"
             onClick={
@@ -515,11 +522,11 @@ export default function Home() {
           className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-warning/40 bg-warning/8 px-3 py-2 text-xs text-warning"
         >
           <span>
-            {parksStatus === "error"
-              ? "Park geometry could not load."
-              : "Park photos could not load."}
-            {parksStatus === "error" && parksError ? ` ${parksError}` : null}
-            {parksStatus !== "error" && parkPhotosError ? ` ${parkPhotosError}` : null}
+            {parksDataChanged
+              ? DATA_CHANGED_MESSAGE
+              : parksStatus === "error"
+                ? "Park geometry could not load."
+                : "Park photos could not load."}
           </span>
           <button
             type="button"

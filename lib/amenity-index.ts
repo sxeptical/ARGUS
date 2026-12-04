@@ -47,6 +47,14 @@ export type AmenityGroupMember = {
 
 export type AmenityIndexLoader = () => Promise<AmenityIndexModule>;
 
+type LogFailure = (detail: unknown) => void;
+
+const logIndexFailure: LogFailure = (detail) => {
+  if (typeof window !== "undefined") {
+    console.error("Amenity detail index failed to load", detail);
+  }
+};
+
 export type AmenityIndexStore = {
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => AmenityIndexSnapshot;
@@ -71,7 +79,10 @@ export type AmenityIndexStore = {
  * Create an isolated index store. The app uses one singleton; tests use a
  * fresh store with a controllable importer to cover failure and retry.
  */
-export function createAmenityIndexStore(loadDetail: AmenityIndexLoader): AmenityIndexStore {
+export function createAmenityIndexStore(
+  loadDetail: AmenityIndexLoader,
+  logFailure: LogFailure = logIndexFailure,
+): AmenityIndexStore {
   let detail: AmenityIndexModule | null = null;
   let status: AmenityIndexStatus = "idle";
   let error: string | null = null;
@@ -142,6 +153,7 @@ export function createAmenityIndexStore(loadDetail: AmenityIndexLoader): Amenity
           reason instanceof Error && reason.message
             ? reason.message
             : "could not load amenity index";
+        logFailure(reason);
         publish();
         throw reason;
       })
