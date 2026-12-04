@@ -32,7 +32,6 @@ import {
   countVisiblePlaces,
   getAmenityIndexSnapshot,
   loadAmenityIndex,
-  retryAmenityIndex,
   subscribeAmenityIndex,
 } from "@/lib/amenity-index";
 import { getAmenityPlace } from "@/lib/amenity-data";
@@ -171,9 +170,7 @@ export function useDashboardState() {
   );
   const amenityIndexVersion = amenityIndexSnapshot.version;
   const amenityIndexFailed = amenityIndexSnapshot.status === "error";
-  const retryAmenityIndexData = useCallback(() => {
-    void retryAmenityIndex().catch(() => undefined);
-  }, []);
+  const retryAmenityIndexData = amenityData.retryIndexFailures;
   useEffect(() => {
     if (geoFilter) void loadAmenityIndex().catch(() => undefined);
   }, [geoFilter]);
@@ -528,7 +525,7 @@ export function useDashboardState() {
     geoFilterRadiusM,
     amenityFilters,
     amenityVersion: amenityData.version,
-    amenityIndexError: amenityIndexSnapshot.error,
+    amenityErrorCauses: amenityData.errorCauses,
     amenityIndexStatus: amenityIndexSnapshot.status,
     amenityStatuses: amenityData.statuses,
     amenityErrors: amenityData.errors,

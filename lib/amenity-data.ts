@@ -9,7 +9,7 @@
  * carries the small index the UI needs before a layer loads.
  */
 import { AMENITY_INDEX_ORDER } from "@/lib/amenity-indexing";
-import { loadAmenityIndex } from "@/lib/amenity-index";
+import { loadAmenityIndex, retryAmenityIndex } from "@/lib/amenity-index";
 import { validateAmenitiesBundle, withHawkerClosures } from "@/lib/data/amenities";
 import { validateCommunityClubsBundle } from "@/lib/data/community-clubs";
 import { validateGymsBundle } from "@/lib/data/gyms";
@@ -36,11 +36,17 @@ export type AmenityPlace = {
 
 export type AmenityLoadStatus = "idle" | "loading" | "ready" | "error";
 
+export type AmenityErrorCause = "index" | "own";
+
 type AmenityState = {
   status: AmenityLoadStatus;
   places: ReadonlyArray<AmenityPlace> | null;
   byId: ReadonlyMap<string, AmenityPlace> | null;
   error: string | null;
+  /** Why the layer is in error, so an index failure can recover it separately. */
+  cause: AmenityErrorCause | null;
+  /** Records already fetched before the shared index failed. */
+  pendingPlaces: ReadonlyArray<AmenityPlace> | null;
 };
 
 export type AmenitySnapshot = {
@@ -48,7 +54,10 @@ export type AmenitySnapshot = {
   readonly version: number;
   readonly statuses: Readonly<Record<AmenityType, AmenityLoadStatus>>;
   readonly errors: Readonly<Partial<Record<AmenityType, string>>>;
+  readonly errorCauses: Readonly<Partial<Record<AmenityType, AmenityErrorCause>>>;
 };
+
+const INDEX_FAILURE_MESSAGE = "Amenity positions could not load.";
 
 const AMENITY_SOURCES = {
   mall: [{ path: "/amenities.json", asset: "amenities" }],
@@ -90,21 +99,29 @@ function fetchJson(source: { readonly path: string; readonly asset: DataAsset })
   return promise;
 }
 
-function makeState(
-  places: ReadonlyArray<AmenityPlace>,
-  status: AmenityLoadStatus = "ready",
-  error: string | null = null,
-): AmenityState {
+function makeState(places: ReadonlyArray<AmenityPlace>): AmenityState {
   return {
-    status,
+    status: "ready",
     places,
     byId: new Map(places.map((place) => [place.id, place])),
-    error,
+    error: null,
+    cause: null,
+    pendingPlaces: null,
   };
 }
 
 const states = Object.fromEntries(
-  AMENITY_INDEX_ORDER.map((type) => [type, { status: "idle", places: null, byId: null, error: null }]),
+  AMENITY_INDEX_ORDER.map((type) => [
+    type,
+    {
+      status: "idle",
+      places: null,
+      byId: null,
+      error: null,
+      cause: null,
+      pendingPlaces: null,
+    },
+  ]),
 ) as Record<AmenityType, AmenityState>;
 const inflight = new Map<AmenityType, Promise<ReadonlyArray<AmenityPlace>>>();
 const listeners = new Set<() => void>();
@@ -115,11 +132,13 @@ let snapshot: AmenitySnapshot = buildSnapshot();
 function buildSnapshot(): AmenitySnapshot {
   const statuses = {} as Record<AmenityType, AmenityLoadStatus>;
   const errors: Partial<Record<AmenityType, string>> = {};
+  const errorCauses: Partial<Record<AmenityType, AmenityErrorCause>> = {};
   for (const type of AMENITY_INDEX_ORDER) {
     statuses[type] = states[type].status;
     if (states[type].error) errors[type] = states[type].error!;
+    if (states[type].cause) errorCauses[type] = states[type].cause!;
   }
-  return { version, statuses, errors };
+  return { version, statuses, errors, errorCauses };
 }
 
 function publish() {
@@ -155,6 +174,12 @@ function errorMessage(error: unknown, type: AmenityType): string {
   return `Could not load ${type} places${detail}`;
 }
 
+function logLayerFailure(type: AmenityType, error: unknown) {
+  if (typeof window !== "undefined") {
+    console.error(`Amenity layer ${type} failed to load`, error);
+  }
+}
+
 /** Fetch and cache one layer's records. A rejected promise is retried later. */
 export function loadAmenityPlaces(
   type: AmenityType,
@@ -165,6 +190,38 @@ export function loadAmenityPlaces(
   const running = inflight.get(type);
   if (running) return running;
 
+  // The records were already fetched before the shared index failed. Retry
+  // only the index and publish them; do not refetch the layer's bundle.
+  if (current.status === "error" && current.cause === "index" && current.pendingPlaces) {
+    const pending = current.pendingPlaces;
+    const indexPromise = loadIndex();
+    indexPromise.catch(() => undefined);
+    states[type] = { ...current, status: "loading", error: null };
+    publish();
+    const promise = indexPromise
+      .then(() => {
+        states[type] = makeState(pending);
+        publish();
+        return pending;
+      })
+      .catch((error: unknown) => {
+        states[type] = {
+          ...current,
+          status: "error",
+          cause: "index",
+          error: INDEX_FAILURE_MESSAGE,
+          pendingPlaces: pending,
+        };
+        publish();
+        throw error;
+      })
+      .finally(() => {
+        inflight.delete(type);
+      });
+    inflight.set(type, promise);
+    return promise;
+  }
+
   const sources = AMENITY_SOURCES[type];
   const urls = sources.map((source) => versionedUrl(source.path, source.asset));
   // Marker positions and co-located groups come from this detail chunk. Start
@@ -174,7 +231,7 @@ export function loadAmenityPlaces(
   // If the record fetch fails first, this rejection is still handled here;
   // the combined promise below reports it if the index is what failed.
   indexPromise.catch(() => undefined);
-  states[type] = { ...current, status: "loading", error: null };
+  states[type] = { ...current, status: "loading", error: null, cause: null, pendingPlaces: null };
   publish();
 
   const promise = (async () => {
@@ -218,11 +275,14 @@ export function loadAmenityPlaces(
       return read as ReadonlyArray<AmenityPlace>;
     } catch (error) {
       for (const url of urls) jsonCache.delete(url);
+      logLayerFailure(type, error);
       states[type] = {
         status: "error",
         places: current.places,
         byId: current.byId,
         error: errorMessage(error, type),
+        cause: "own",
+        pendingPlaces: null,
       };
       publish();
       throw error;
@@ -235,7 +295,9 @@ export function loadAmenityPlaces(
         status: "error",
         places: current.places,
         byId: current.byId,
-        error: errorMessage(error, type),
+        error: INDEX_FAILURE_MESSAGE,
+        cause: "index",
+        pendingPlaces: places,
       };
       publish();
       throw error;
@@ -255,7 +317,49 @@ export function loadAmenityPlaces(
 export function retryAmenityPlaces(type: AmenityType): Promise<ReadonlyArray<AmenityPlace>> {
   const current = states[type];
   if (current.status === "ready" && current.places) return Promise.resolve(current.places);
-  states[type] = { ...current, status: "idle", error: null };
+  if (current.cause === "index" && current.pendingPlaces) {
+    // The index retry path publishes the already-fetched records.
+    return loadAmenityPlaces(type);
+  }
+  states[type] = {
+    ...current,
+    status: "idle",
+    error: null,
+    cause: null,
+    pendingPlaces: null,
+  };
   publish();
   return loadAmenityPlaces(type);
+}
+
+let indexRecoveryInflight: Promise<void> | null = null;
+
+/**
+ * Retry the shared index once and publish every layer that failed only
+ * because of it. Layers with their own load errors keep their error and
+ * Retry; hidden layers are staged too, but their records are not fetched
+ * again and their map source stays hidden.
+ */
+export function retryAmenityIndexFailures(
+  retryIndex: () => Promise<unknown> = retryAmenityIndex,
+): Promise<void> {
+  if (indexRecoveryInflight) return indexRecoveryInflight;
+  indexRecoveryInflight = (async () => {
+    try {
+      await retryIndex();
+    } catch {
+      return;
+    }
+    for (const type of AMENITY_INDEX_ORDER) {
+      const state = states[type];
+      if (state.status !== "error" || state.cause !== "index" || !state.pendingPlaces) {
+        continue;
+      }
+      states[type] = makeState(state.pendingPlaces);
+      publish();
+    }
+  })().finally(() => {
+    indexRecoveryInflight = null;
+  });
+  return indexRecoveryInflight;
 }
