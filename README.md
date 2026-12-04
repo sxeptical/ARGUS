@@ -8,191 +8,71 @@ https://www.argusint.live
 [![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=111)](https://react.dev/)
 [![MapLibre](https://img.shields.io/badge/MapLibre-6.16-21b8a6)](https://maplibre.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-ready-3178c6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vercel](https://img.shields.io/badge/Deploy-Vercel-black?logo=vercel)](https://vercel.com/)
 [![Bun](https://img.shields.io/badge/Bun-1.4-f9f1e1?logo=bun&logoColor=f472b6)](https://bun.sh/)
-
-ARGUS is a Singapore-focused intelligence dashboard built for fast situational awareness. It pulls live public and commercial feeds into a dense terminal-style interface: bus stops, bus arrival timings, MRT overlays, traffic cameras, weather/PSI, news, and live aircraft around Singapore airspace.
-
-It is designed as a single-page operations surface: map first, signal panels around it, and enough controls to hide noise when you only care about one layer.
 
 <img width="1912" height="1197" alt="ARGUS dashboard" src="docs/dashboard.png" />
 
----
-
-## What You Get
+## Features
 
 ### Live Map
 
-- MapLibre dark map centered on Singapore.
-- Toggleable sensor layers for flights, road cameras, bus stops, and MRT.
-- Flight markers rendered as heading-aware airplane icons.
-- MRT line overlays with station points and labels.
-- Recreation layer with NParks parks, Park Connector Network, and walking trails.
-- Clickable bus stops for arrival timings.
-- Clickable road cameras for traffic image previews.
+- MapLibre dark map centered on Singapore, with toggleable layers for flights, road cameras, bus stops, and MRT.
+- Heading-aware airplane markers; MRT line overlays with stations; NParks parks, park connectors, and trails.
+- Clickable bus stops (arrival timings) and road cameras (traffic images).
 
 ### Sensor Grid
 
-- Air activity counts.
-- Road camera node counts.
-- Bus stop coverage.
-- MRT network visibility.
-- Quick ON/OFF controls for each map sensor.
+- Air activity, camera, bus coverage, and MRT network counts.
+- Quick ON/OFF controls for each map layer.
 
-### Singapore Feeds
+### Feeds
 
-- LTA bus stops and live bus arrivals.
-- LTA road traffic camera images.
-- LTA road incidents with type-colored map markers.
-- LTA carpark availability and EV charging points, colored by free lots / free connectors (fetched only while the layer is on).
-- Hawker centres (NEA via data.gov.sg) and shopping malls (OpenStreetMap, © OpenStreetMap contributors, ODbL; shop counts and nearest MRT from [curioputterings/singapore-mall-data](https://github.com/curioputterings/singapore-mall-data), CC BY 4.0). Static bundle in `public/amenities.json`, rebuilt with `bun scripts/fetch-amenities.mjs`.
-- Hawker centre cleaning/other-works closures (NEA via data.gov.sg, Singapore Open Data Licence), joined by hawker centre id and shown relative to today. Static bundle in `public/hawker-closures.json`, rebuilt with `bun scripts/fetch-hawker-closures.mjs`.
-- Gyms (All The Places, CC0; OpenStreetMap, © OpenStreetMap contributors, ODbL; SportSG sport facilities via data.gov.sg, Singapore Open Data Licence), grouped and filterable by operator brand (ActiveSG, Anytime Fitness, ...; others count as Independent). Static bundle in `public/gyms.json`, rebuilt with `bun scripts/fetch-gyms.mjs`.
-- Community clubs and PAssion WaVe outlets (People's Association via data.gov.sg, Singapore Open Data Licence), with Wikimedia Commons photos where the club has a Wikidata item. Static bundle in `public/community-clubs.json`, rebuilt with `bun scripts/fetch-community-clubs.mjs`.
-- Retail pharmacies (HSA via data.gov.sg, Singapore Open Data Licence). Static bundle in `public/pharmacies.json`, rebuilt with `bun scripts/fetch-pharmacies.mjs`.
-- Hotels (Hotels Licensing Board via data.gov.sg, Singapore Open Data Licence) with Wikimedia Commons photos where the hotel has a Wikidata item. Static bundle in `public/hotels.json`, rebuilt with `bun scripts/fetch-hotels.mjs`.
-- Heritage: NHB historic sites and national monuments (National Heritage Board via data.gov.sg, Singapore Open Data Licence; Roots.sg links when they resolve) plus OpenStreetMap museums (© OpenStreetMap contributors, ODbL), with Wikimedia Commons photos where the site has a Wikidata item. Static bundle in `public/heritage.json`, rebuilt with `bun scripts/fetch-heritage.mjs`.
-- Healthcare: MOH CHAS GP clinics (MOH via data.gov.sg, Singapore Open Data Licence; content as of 2021, with CHAS/CDMP/ISP scheme participation) plus OpenStreetMap hospitals and dental clinics (© OpenStreetMap contributors, ODbL), with Wikimedia Commons photos for hospitals that have a Wikidata item. Static bundle in `public/healthcare.json`, rebuilt with `bun scripts/fetch-healthcare.mjs`.
-- Libraries: NLB public libraries, National Library, and library@ kiosks (National Library Board via data.gov.sg, Singapore Open Data Licence; content as of 2019) plus OpenStreetMap branches that postdate it (Punggol Regional Library; © OpenStreetMap contributors, ODbL), with Wikimedia Commons photos where the branch has a Wikidata item. Static bundle in `public/libraries.json`, rebuilt with `bun scripts/fetch-libraries.mjs`.
-- Supermarkets (OpenStreetMap, © OpenStreetMap contributors, ODbL), grouped and filterable by operator brand (NTUC FairPrice, Sheng Siong, Giant, Cold Storage, Prime, Don Don Donki, Ang Mo, U Stars, Hao Mart, Scarlett, or Other). Static bundle in `public/supermarkets.json`, rebuilt with `bun scripts/fetch-supermarkets.mjs`.
-- Schools: MOE schools geocoded via OneMap name search with OpenStreetMap name-join fallback (Ministry of Education via data.gov.sg, Singapore Open Data Licence; OneMap coordinates under the OneMap Terms), grouped and filterable by level (Primary, Secondary, JC, Mixed), plus the autonomous universities and polytechnics (hand-curated list, one pin per main campus on a named OneMap building; filterable as University / Polytechnic). Static bundle in `public/schools.json`, rebuilt with `bun scripts/fetch-schools.mjs`.
-- Mall store directories (~8,900 shops in 55 malls, as listed by each mall operator) from the same curioputterings dataset, shown beside the mall details in the focus dialog that opens when a mall is selected: filter by name/unit, category or halal, grouped by floor. Per-mall files in `public/mall-stores/`, fetched when the dialog opens and rebuilt with `bun scripts/fetch-mall-stores.ts` (run it after `fetch-amenities.mjs`).
-- Park photos from Wikimedia Commons, credited per file, in `public/park-photos.json`, rebuilt with `bun scripts/fetch-park-photos.mjs`.
-- LTA train service alerts, with disrupted MRT lines highlighted on the map.
-- Train crowds in the MRT router: LTA platform crowd density (low, moderate or high per 10-minute window) for the picked start and end stations, plus the boarding platform and busiest stop on each ride of a planned route.
-- Intelligence panel live signals digest combining disrupted rail, lightning and heavy rain, road incidents, and unhealthy PSI alerts.
-- Lightning and heavy-rain alerts from NEA's real-time feeds: lightning within about 8 km of an NEA forecast area in the last 30 minutes (cloud-to-ground strikes raise it to danger), and any rain gauge totalling 5 mm or more over 15 minutes, held for 30 minutes so a storm easing on and off stays one alert. Both are named by the nearest forecast areas (a bundled copy of NEA's 47 areas stands in when the live list is down), and a feed that stops publishing reads as unavailable rather than calm. The Weather panel's Rain row shows the readings behind them even when nothing is alerting, plus NEA's chance of rain: which of the 47 areas expect rain in the next 2 hours, and the 24-hour forecast by region (NEA words, not percentages).
-- Notifications for new rail disruptions, lightning and heavy rain, road accidents, and unhealthy PSI, as in-app toasts plus optional browser alerts while the tab is in the background. Nothing is delivered once the tab is closed.
-- Data.gov.sg weather, PSI, and air temperature.
-- Aviationstack flights for Singapore airports, with OpenSky fallback.
-- Singapore news feed merge from public RSS sources.
-
-### Resilience
-
-- API route rate limiting (per-IP sliding window, in-memory).
-- In-memory caching for expensive calls.
-- Partial page loading so one failed API does not blank the dashboard.
-- Flight fallback chain: Aviationstack -> OpenSky -> latest successful snapshot.
-
----
+- LTA: bus stops and live arrivals, traffic cameras, road incidents, carpark and EV charger availability, train service alerts, platform crowd density.
+- NEA/data.gov.sg: weather, PSI, air temperature, lightning and heavy-rain alerts (with in-app and background-browser notifications).
+- Aviationstack flights with OpenSky fallback; merged Singapore news RSS.
+- Intelligence panel digesting disrupted rail, storms, road incidents, and unhealthy PSI.
+- Amenity layers (hawkers, malls, gyms, community clubs, pharmacies, hotels, heritage, healthcare, libraries, supermarkets, schools, park photos) as static bundles in `public/*.json`, rebuilt with `bun scripts/fetch-*.mjs`. See each script for source attribution and licences.
 
 ## Quick Start
 
-Requires [Bun](https://bun.sh) 1.4 or later. Install from bun.sh — the `packageManager` field is informational and does not auto-install via Corepack.
+Requires [Bun](https://bun.sh) 1.4 or later.
 
 ```bash
-# 1. Clone the repo
 git clone https://github.com/sxeptical/ARGUS.git
 cd ARGUS
-
-# 2. Install dependencies
 bun install
-
-# 3. Add environment variables
 cp .env.example .env.local
-
-# 4. Start the dev server
 bun run dev
 ```
 
 Open `http://localhost:3000`.
 
----
-
 ## API Keys
 
-ARGUS can run with partial data, but the best experience needs these keys:
+ARGUS runs with partial data, but works best with:
 
-| Key | Required For | Notes |
-| --- | --- | --- |
-| `LTA_API_KEY` | Bus stops, bus arrivals, traffic cameras, road incidents, carparks, EV chargers, train crowds | Get this from Singapore LTA DataMall. |
-| `AVIATIONSTACK_API_KEY` | Primary flight feed | Used for live flights around Changi/Seletar. |
-| `DATABASE_URL` | Feedback form (shown to visitors in Singapore) | Neon Postgres connection string. Create the table with `psql "$DATABASE_URL" -f scripts/sql/feedback.sql`. Set `ARGUS_DEV_COUNTRY=SG` to see the form locally. |
-
-Example:
-
-```env
-LTA_API_KEY=your_lta_datamall_key
-AVIATIONSTACK_API_KEY=your_aviationstack_key
-```
-
-Weather and news currently use public endpoints and do not require keys.
-
----
-
-## Data Sources
-
-| Source | Used For |
+| Key | Required For |
 | --- | --- |
-| LTA DataMall | Bus stops, bus arrivals, traffic cameras, platform crowd density |
-| Data.gov.sg | Weather forecast, PSI, temperature, lightning, rainfall |
-| Aviationstack | Live commercial flight data |
-| OpenSky Network | Flight fallback when Aviationstack is unavailable |
-| The Straits Times RSS | Singapore headlines |
-| CNA RSS | Singapore headlines |
-| NParks Parks and Nature Reserves (data.gov.sg) | Park boundary polygons (Singapore Open Data Licence) |
-| NParks Park Connector Loop (data.gov.sg) | Park Connector Network lines (Singapore Open Data Licence) |
-| NParks Tracks (data.gov.sg) | Walking and hiking trails (Singapore Open Data Licence) |
+| `LTA_API_KEY` | LTA DataMall: buses, cameras, incidents, carparks, train crowds |
+| `AVIATIONSTACK_API_KEY` | Primary flight feed |
+| `DATABASE_URL` | Feedback form (Neon Postgres; table via `scripts/sql/feedback.sql`) |
 
----
-
-## Project Structure
-
-```text
-app/
-  api/                 Next.js route handlers for live data
-  components/          Dashboard panels, MapLibre map, and dashboard/ subpanels
-  hooks/               Dashboard data, state, route, history, and MRT state
-  page.tsx             Thin command-center composition (logic in hooks/)
-lib/
-  api-clients/         Typed HTTP clients split by source/domain
-  cache.ts             In-memory TTL cache
-  map-geometry.ts      Pure GeoJSON builders for bus/MRT overlays
-  mrt-network.ts       Single source of truth for MRT stations
-  mrt-routing.ts       MRT route planning (Dijkstra + binary heap)
-  rate-limit.ts        Lightweight API route rate limiting
-public/
-  mrt-lines.json       MRT line geometry
-types/
-  schemas.ts           Runtime schemas and schema-derived contracts
-  index.ts             Client-facing domain contracts
-```
-
----
+Weather and news use public endpoints and need no keys.
 
 ## Commands
 
 ```bash
-bun run dev      # Start local development
-bun run build    # Production build
-bun run start    # Start production server
-bun run lint     # ESLint
-bun run test     # Unit and regression tests
-bun run typecheck # Native TypeScript 7 check
-bun run verify   # Typecheck, lint, test, and production build
+bun run dev       # Local development
+bun run test      # Unit and regression tests
+bun run verify    # Typecheck, lint, test, and production build
 ```
-
----
 
 ## Deploying to Vercel
 
-Import the repository in Vercel; the Next.js preset needs no extra
-configuration, and pushes to `master` deploy to production. Set
-`LTA_API_KEY`, `DATABASE_URL` (feedback form) and, optionally,
-`AVIATIONSTACK_API_KEY` under Project Settings → Environment Variables.
-
-Do not set `ARGUS_TRUST_PROXY_HEADERS` on Vercel: the rate limiter and the
-feedback country check already trust Vercel's own `x-vercel-forwarded-for` and
-`x-vercel-ip-country` headers, and the trusted-proxy mode would let clients
-spoof `cf-connecting-ip`.
-
----
+Import the repo; the Next.js preset needs no extra configuration, and pushes to `master` deploy to production. Set the keys above under Project Settings → Environment Variables. Do not set `ARGUS_TRUST_PROXY_HEADERS` on Vercel — the app already trusts Vercel's own forwarded headers.
 
 ## Notes
 
-- Flight direction is best-effort. Aviationstack airport metadata is used when available; otherwise heading relative to Changi is used.
-- Serverless memory is not guaranteed across Vercel invocations, so cached fallbacks help during warm periods but should not be treated as durable storage.
-- The bundled cache and rate limiter have an in-memory L1. **On Vercel, each serverless instance still has its own state** — limits are not shared across instances or cold starts; use Vercel Firewall, an edge KV store, or Redis for hard cross-instance limits. On Vercel (`VERCEL=1`) the IP extractor trusts `x-vercel-forwarded-for`, which the edge overwrites. Self-hosted deployments ignore that header unless `ARGUS_TRUST_PROXY_HEADERS=true` is set behind a trusted proxy.
-- API rate limits matter. Flight polling is the most likely source of quota pressure.
-
----
+- Flight direction is best-effort (Aviationstack metadata, else heading relative to Changi).
+- The in-memory cache, rate limiter, and flight fallback snapshot are per serverless instance — not durable across Vercel cold starts. Use Redis or edge KV for hard cross-instance limits.
+- Flight polling is the main source of API quota pressure.
