@@ -6,7 +6,8 @@
 import { cache } from "@/lib/cache";
 import { ExternalApiError } from "@/lib/errors";
 import { airlineFromCallsign } from "@/lib/flights";
-import { getFlightRoute } from "./flight-route";
+import { getFlightRoute, MAX_CONCURRENT_ROUTE_LOOKUPS } from "./flight-route";
+import { runAfterResponse } from "@/lib/after-response";
 import {
   AirplanesLiveResponseSchema,
   AviationStackResponseSchema,
@@ -468,97 +469,131 @@ const formatRouteEndpoint = (
  * Keep only flights inbound to or outbound from Singapore (Changi / Seletar).
  * Uses cached callsign route lookups when available to reject cruising
  * overflights (e.g. SUB -> KUL) and confirm true SIN/XSP arrivals/departures.
+ *
+ * Route lookups run through the same shared limiter as all other flight-route
+ * work. The budget starts when the flight producer starts, so the upstream
+ * flight fetch and enrichment together leave room under the dashboard's 15 s
+ * client timeout.
  */
-export const FLIGHT_ROUTE_LOOKUP_CONCURRENCY = 8;
+export const FLIGHT_ROUTE_LOOKUP_CONCURRENCY = MAX_CONCURRENT_ROUTE_LOOKUPS;
+export const FLIGHT_PRODUCER_BUDGET_MS = 13_000;
 
-/** Run `mapper` over every item with at most `limit` promises in flight. */
-const mapWithConcurrency = async <A, B>(
-  items: ReadonlyArray<A>,
-  limit: number,
-  mapper: (item: A, index: number) => Promise<B>,
-): Promise<B[]> => {
-  const results = new Array<B>(items.length);
-  let nextIndex = 0;
-  const workers = Array.from(
-    { length: Math.min(Math.max(1, limit), items.length) },
-    async () => {
-      while (true) {
-        const index = nextIndex;
-        nextIndex += 1;
-        if (index >= items.length) return;
-        results[index] = await mapper(items[index], index);
-      }
-    },
-  );
-  await Promise.all(workers);
-  return results;
+/** The pre-route classification: drop crossings and high-altitude overflights. */
+const classifyWithoutRoute = (flight: FlightState): FlightState | null => {
+  if (flight.direction === "transit") return null;
+  if (
+    flight.altitude !== null &&
+    flight.altitude > MAX_UNVERIFIED_ALTITUDE_M
+  ) {
+    return null;
+  }
+  return flight;
 };
 
-const filterToSingaporeInboundOutbound = async (
+const enrichFlight = async (flight: FlightState): Promise<FlightState | null> => {
+  // Flights already tagged with departure/arrival airports (e.g. AviationStack).
+  if (flight.departureAirport || flight.arrivalAirport) {
+    return flight.direction === "inbound" || flight.direction === "outbound"
+      ? flight
+      : null;
+  }
+
+  const route =
+    flight.callsign && /^[A-Za-z0-9-]{2,12}$/.test(flight.callsign)
+      ? await getFlightRoute(flight.callsign).catch(() => null)
+      : null;
+
+  if (route && (route.origin || route.destination)) {
+    const originIsSg = isSingaporeAirport(
+      route.origin?.icao,
+      route.origin?.iata,
+    );
+    const destIsSg = isSingaporeAirport(
+      route.destination?.icao,
+      route.destination?.iata,
+    );
+    if (destIsSg && !originIsSg) {
+      return {
+        ...flight,
+        direction: "inbound",
+        operator: route.airline ?? flight.operator ?? null,
+        originCountry: route.airline ?? flight.originCountry,
+        departureAirport: formatRouteEndpoint(route.origin),
+        arrivalAirport: formatRouteEndpoint(route.destination),
+      };
+    }
+    if (originIsSg && !destIsSg) {
+      return {
+        ...flight,
+        direction: "outbound",
+        operator: route.airline ?? flight.operator ?? null,
+        originCountry: route.airline ?? flight.originCountry,
+        departureAirport: formatRouteEndpoint(route.origin),
+        arrivalAirport: formatRouteEndpoint(route.destination),
+      };
+    }
+    // Confirmed non-Singapore route (overflight) or SG-to-SG hop.
+    return null;
+  }
+
+  return classifyWithoutRoute(flight);
+};
+
+export const filterToSingaporeInboundOutbound = async (
   flights: FlightState[],
+  deadlineMs: number = Date.now() + FLIGHT_PRODUCER_BUDGET_MS,
 ): Promise<FlightState[]> => {
-  const checked = await mapWithConcurrency(
-    flights,
-    FLIGHT_ROUTE_LOOKUP_CONCURRENCY,
-    async (flight): Promise<FlightState | null> => {
-      // Flights already tagged with departure/arrival airports (e.g. AviationStack).
-      if (flight.departureAirport || flight.arrivalAirport) {
-        return flight.direction === "inbound" || flight.direction === "outbound"
-          ? flight
-          : null;
-      }
+  if (flights.length === 0) return [];
+  if (Date.now() >= deadlineMs) {
+    return flights
+      .map(classifyWithoutRoute)
+      .filter((flight): flight is FlightState => flight !== null);
+  }
 
-      const route =
-        flight.callsign && /^[A-Za-z0-9-]{2,12}$/.test(flight.callsign)
-          ? await getFlightRoute(flight.callsign).catch(() => null)
-          : null;
-
-      if (route && (route.origin || route.destination)) {
-        const originIsSg = isSingaporeAirport(
-          route.origin?.icao,
-          route.origin?.iata,
-        );
-        const destIsSg = isSingaporeAirport(
-          route.destination?.icao,
-          route.destination?.iata,
-        );
-        if (destIsSg && !originIsSg) {
-          return {
-            ...flight,
-            direction: "inbound",
-            operator: route.airline ?? flight.operator ?? null,
-            originCountry: route.airline ?? flight.originCountry,
-            departureAirport: formatRouteEndpoint(route.origin),
-            arrivalAirport: formatRouteEndpoint(route.destination),
-          };
-        }
-        if (originIsSg && !destIsSg) {
-          return {
-            ...flight,
-            direction: "outbound",
-            operator: route.airline ?? flight.operator ?? null,
-            originCountry: route.airline ?? flight.originCountry,
-            departureAirport: formatRouteEndpoint(route.origin),
-            arrivalAirport: formatRouteEndpoint(route.destination),
-          };
-        }
-        // Confirmed non-Singapore route (overflight) or SG-to-SG hop.
-        return null;
+  const results = new Array<FlightState | null | undefined>(flights.length);
+  let nextIndex = 0;
+  const workers = Array.from(
+    {
+      length: Math.min(FLIGHT_ROUTE_LOOKUP_CONCURRENCY, flights.length),
+    },
+    async () => {
+      while (true) {
+        if (Date.now() >= deadlineMs) return;
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= flights.length) return;
+        results[index] = await enrichFlight(flights[index]);
       }
-
-      // Unlisted callsign: drop crossing tracks and high-altitude overflights.
-      if (flight.direction === "transit") return null;
-      if (
-        flight.altitude !== null &&
-        flight.altitude > MAX_UNVERIFIED_ALTITUDE_M
-      ) {
-        return null;
-      }
-      return flight;
     },
   );
+  const allWorkers = Promise.all(workers);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<false>((resolve) => {
+    timer = setTimeout(
+      () => resolve(false),
+      Math.max(0, deadlineMs - Date.now()),
+    );
+  });
 
-  return checked.filter((flight): flight is FlightState => flight !== null);
+  let completed: boolean;
+  try {
+    completed = await Promise.race([allWorkers.then(() => true), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!completed) {
+    // Started lookups are not aborted: let them fill the route cache for the
+    // next poll, and keep the serverless invocation alive until they settle.
+    runAfterResponse(allWorkers);
+  }
+
+  return flights
+    .map((flight, index) => {
+      const result = results[index];
+      return result === undefined ? classifyWithoutRoute(flight) : result;
+    })
+    .filter((flight): flight is FlightState => flight !== null);
 };
 
 export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
@@ -566,6 +601,7 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
     "flights-sg",
     FLIGHTS_CACHE_TTL_MS,
     async () => {
+      const producerStartedAt = Date.now();
       let flights = await fetchFlightsFromAdsbV2(
         "adsb.lol",
         ADSB_LOL_BASE_URL,
@@ -585,7 +621,10 @@ export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
         flights = await fetchFlightsFromOpenSky().catch(emptyOnExternalApiError);
       }
 
-      const filtered = await filterToSingaporeInboundOutbound(flights);
+      const filtered = await filterToSingaporeInboundOutbound(
+        flights,
+        producerStartedAt + FLIGHT_PRODUCER_BUDGET_MS,
+      );
 
       const sorted = filtered
         .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))

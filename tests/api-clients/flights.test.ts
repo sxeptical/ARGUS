@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cache } from "@/lib/cache";
+import type { FlightState } from "@/types";
 import { SchemaParseError } from "@/lib/errors";
-import { getFlights } from "@/lib/api-clients/flights";
+import {
+  filterToSingaporeInboundOutbound,
+  getFlights,
+} from "@/lib/api-clients/flights";
+import { getFlightRoute } from "@/lib/api-clients/flight-route";
 import {
   rejection,
   withFetch,
@@ -558,5 +563,152 @@ describe("getFlights route enrichment", () => {
 
     expect(result).toHaveLength(40);
     expect(peak).toBeLessThanOrEqual(8);
+  });
+});
+
+describe("flight enrichment budget", () => {
+  const slowFlightStates = (count: number): FlightState[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `76e${i.toString(16).padStart(3, "0")}`,
+      icao24: `76E${i.toString(16).padStart(3, "0")}`,
+      callsign: `SIA${100 + i}`,
+      originCountry: "Test",
+      latitude: 1.2,
+      longitude: 103.9915,
+      altitude: 2_400,
+      velocity: 200,
+      track: 0,
+      verticalRate: 0,
+      onGround: false,
+      direction: "inbound",
+      lastContact: 1_760_000_000,
+    }));
+
+  const slowFlock = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      airplanesLiveAc(`76e${i.toString(16).padStart(3, "0")}`, {
+        flight: `SIA${100 + i}`,
+        track: 0,
+        alt_baro: 8_000,
+      }),
+    );
+
+  test("returns a classified snapshot when a large slow flock exhausts the budget", async () => {
+    const flock = slowFlightStates(150);
+    let active = 0;
+    let peak = 0;
+    let routeCalls = 0;
+    let firstCallsignCalls = 0;
+
+    await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("/callsign/SIA100")) firstCallsignCalls += 1;
+        routeCalls += 1;
+        active += 1;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        active -= 1;
+        return fail(404);
+      },
+      async () => {
+        const started = Date.now();
+        const result = await filterToSingaporeInboundOutbound(
+          flock,
+          Date.now() + 40,
+        );
+        const elapsed = Date.now() - started;
+
+        expect(result).toHaveLength(150);
+        expect(result.every((flight) => flight.direction === "inbound")).toBe(true);
+        expect(elapsed).toBeLessThan(250);
+        expect(peak).toBeLessThanOrEqual(8);
+
+        // Lookups already in flight were not aborted: they fill the route
+        // cache for the next poll.
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        const before = firstCallsignCalls;
+        expect(await getFlightRoute("SIA100")).toBeNull();
+        expect(firstCallsignCalls).toBe(before);
+        expect(routeCalls).toBeGreaterThan(0);
+      },
+    );
+  });
+
+  test("measures the budget from the start of the upstream flight fetch", async () => {
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    let releaseFlights: () => void = () => {};
+    const flightsGate = new Promise<void>((resolve) => {
+      releaseFlights = resolve;
+    });
+    let markFetchStarted: () => void = () => {};
+    const fetchStarted = new Promise<void>((resolve) => {
+      markFetchStarted = resolve;
+    });
+    let routeCalls = 0;
+    try {
+      await withFetch(
+        async (input) => {
+          const url = String(input);
+          if (url.includes("api.adsb.lol")) {
+            markFetchStarted();
+            await flightsGate;
+            return success({ now: 1_760_000_000_000, ac: slowFlock(40) });
+          }
+          if (isRouteLookup(url)) {
+            routeCalls += 1;
+            return fail(404);
+          }
+          throw new Error("Fallbacks must not be called");
+        },
+        async () => {
+          const pending = getFlights();
+          await fetchStarted;
+          now += 20_000;
+          releaseFlights();
+          const result = await pending;
+
+          expect(result).toHaveLength(40);
+          expect(routeCalls).toBe(0);
+        },
+      );
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  test("an aborted caller does not stop shared enrichment for 40 flights", async () => {
+    let markRouteStarted: () => void = () => {};
+    const routeStarted = new Promise<void>((resolve) => {
+      markRouteStarted = resolve;
+    });
+
+    await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (url.includes("api.adsb.lol")) {
+          return success({ now: 1_760_000_000_000, ac: slowFlock(40) });
+        }
+        if (isRouteLookup(url)) {
+          markRouteStarted();
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          return fail(404);
+        }
+        throw new Error("Fallbacks must not be called");
+      },
+      async () => {
+        const controller = new AbortController();
+        const aborted = getFlights(controller.signal);
+        await routeStarted;
+        controller.abort();
+        await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+
+        const result = await getFlights();
+        expect(result).toHaveLength(40);
+        expect(result.every((flight) => flight.direction === "inbound")).toBe(true);
+      },
+    );
   });
 });
