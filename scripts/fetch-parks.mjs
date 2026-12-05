@@ -2,8 +2,13 @@
 /**
  * Authoring-time data pipeline (not run in CI or deployment). Fetches the
  * Singapore Open Data NParks layers and writes the compact static map bundle.
+ * Writing the bundle also regenerates the park stats and data hashes (the
+ * code path `bun run data:index` uses) so the app does not report
+ * "Map data changed" until someone reindexes by hand.
  */
 import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { writeParkStats } from "./generate-park-stats.mjs";
 
 const datasets = {
   tracks: "d_306cc1018cb733346681883ee6d73054",
@@ -58,41 +63,56 @@ function sourceFeature(feature, kind, tolerance, properties) {
   return geometry ? { type: "Feature", geometry, properties } : null;
 }
 
-const [tracksData, pcnData, parksData] = await Promise.all(Object.values(datasets).map(download));
-const tracks = featuresOf(tracksData);
-const pcn = featuresOf(pcnData);
-const parks = featuresOf(parksData);
-if (parks.length < 100 || !parks.some((f) => ["Polygon", "MultiPolygon"].includes(f.geometry?.type))) {
-  throw new Error(`Parks dataset ${datasets.parks} did not contain expected named polygons (${parks.length} features)`);
-}
-
-const thresholds = [30, 60, 100];
-const tolerances = [0.0001, 0.00015, 0.0002];
-let output;
-for (const lengthThreshold of thresholds) for (const trailTolerance of tolerances) {
-  const result = [
-    ...parks.flatMap((f) => { const p = f.properties ?? {}; const item = sourceFeature(f, "park", 0.00005, { kind: "park", name: nameOf(p) }); return item ? [item] : []; }),
-    ...pcn.flatMap((f) => { const p = f.properties ?? {}; const item = sourceFeature(f, "pcn", 0.00005, { kind: "pcn", name: nameOf(p, "Park Connector") }); return item ? [item] : []; }),
-    ...tracks.filter((f) => { const p = f.properties ?? {}; return p.ALLOW_WALKING === "Y" && p.TYPE !== "Staircase" && Number(p["SHAPE.LEN"] ?? Infinity) >= lengthThreshold; }).flatMap((f) => { const p = f.properties ?? {}; const item = sourceFeature(f, "trail", trailTolerance, { kind: "trail", name: nameOf(p, "Walking trail"), park: nameOf({ PARK: p.PARK }, "NParks"), type: String(p.TYPE ?? "Trail"), cycle: p.ALLOW_CYCLING === "Y" }); return item ? [item] : []; }),
-  ];
-  output = { type: "FeatureCollection", features: result };
-  const bytes = Buffer.byteLength(JSON.stringify(output));
-  if (bytes <= 2_000_000) break;
-}
 // Seven decimals is about 1 cm, far below the source precision that matters
 // for a park boundary, and keeps the committed bundle compact. Earlier
 // rounding was five or six decimals, but that nudged two park area labels by
 // 0.1 ha; seven preserves every displayed acreage.
-const roundCoordinate = (value) => Math.round(value * 1e7) / 1e7;
-const roundGeometry = (value) =>
+export const roundCoordinate = (value) => Math.round(value * 1e7) / 1e7;
+export const roundGeometry = (value) =>
   value.map((item) => (Array.isArray(item) ? roundGeometry(item) : roundCoordinate(item)));
-for (const feature of output.features) {
-  feature.geometry.coordinates = roundGeometry(feature.geometry.coordinates);
+
+/**
+ * Round `output`, write it as `public/parks-geometry.json` under `root`
+ * (the repo root by default), then regenerate the park stats and data
+ * hashes for the new bundle through the same code path `bun run data:index`
+ * uses (scripts/generate-park-stats.mjs, which also writes the hashes).
+ */
+export async function writeParksBundle(output, root = ".") {
+  for (const feature of output.features) {
+    feature.geometry.coordinates = roundGeometry(feature.geometry.coordinates);
+  }
+  const serialized = JSON.stringify(output);
+  const bytes = Buffer.byteLength(serialized);
+  const counts = Object.fromEntries(["park", "pcn", "trail"].map((kind) => [kind, output.features.filter((f) => f.properties.kind === kind).length]));
+  if (bytes > 2_000_000) throw new Error(`parks-geometry.json exceeds 2.0 MB (${bytes} bytes); breakdown ${JSON.stringify(counts)}`);
+  await mkdir(join(root, "public"), { recursive: true });
+  await writeFile(join(root, "public/parks-geometry.json"), serialized);
+  await writeParkStats(root);
+  console.log(`Recreation bundle: ${JSON.stringify(counts)}, ${bytes} bytes`);
+  return { counts, bytes };
 }
-const serialized = JSON.stringify(output);
-const bytes = Buffer.byteLength(serialized);
-const counts = Object.fromEntries(["park", "pcn", "trail"].map((kind) => [kind, output.features.filter((f) => f.properties.kind === kind).length]));
-if (bytes > 2_000_000) throw new Error(`parks-geometry.json exceeds 2.0 MB (${bytes} bytes); breakdown ${JSON.stringify(counts)}`);
-await mkdir("public", { recursive: true });
-await writeFile("public/parks-geometry.json", serialized);
-console.log(`Recreation bundle: ${JSON.stringify(counts)}, ${bytes} bytes`);
+
+if (import.meta.main) {
+  const [tracksData, pcnData, parksData] = await Promise.all(Object.values(datasets).map(download));
+  const tracks = featuresOf(tracksData);
+  const pcn = featuresOf(pcnData);
+  const parks = featuresOf(parksData);
+  if (parks.length < 100 || !parks.some((f) => ["Polygon", "MultiPolygon"].includes(f.geometry?.type))) {
+    throw new Error(`Parks dataset ${datasets.parks} did not contain expected named polygons (${parks.length} features)`);
+  }
+
+  const thresholds = [30, 60, 100];
+  const tolerances = [0.0001, 0.00015, 0.0002];
+  let output;
+  for (const lengthThreshold of thresholds) for (const trailTolerance of tolerances) {
+    const result = [
+      ...parks.flatMap((f) => { const p = f.properties ?? {}; const item = sourceFeature(f, "park", 0.00005, { kind: "park", name: nameOf(p) }); return item ? [item] : []; }),
+      ...pcn.flatMap((f) => { const p = f.properties ?? {}; const item = sourceFeature(f, "pcn", 0.00005, { kind: "pcn", name: nameOf(p, "Park Connector") }); return item ? [item] : []; }),
+      ...tracks.filter((f) => { const p = f.properties ?? {}; return p.ALLOW_WALKING === "Y" && p.TYPE !== "Staircase" && Number(p["SHAPE.LEN"] ?? Infinity) >= lengthThreshold; }).flatMap((f) => { const p = f.properties ?? {}; const item = sourceFeature(f, "trail", trailTolerance, { kind: "trail", name: nameOf(p, "Walking trail"), park: nameOf({ PARK: p.PARK }, "NParks"), type: String(p.TYPE ?? "Trail"), cycle: p.ALLOW_CYCLING === "Y" }); return item ? [item] : []; }),
+    ];
+    output = { type: "FeatureCollection", features: result };
+    const bytes = Buffer.byteLength(JSON.stringify(output));
+    if (bytes <= 2_000_000) break;
+  }
+  await writeParksBundle(output);
+}
