@@ -8,6 +8,9 @@ import type { NewsItem } from "@/types";
 import { withTimeout } from "./http";
 
 const RSS_TIMEOUT_MS = 10_000;
+const NEWS_CACHE_TTL_MS = 15 * 60 * 1000;
+/** Partial polls retry sooner than complete ones, as in the other feeds. */
+const NEWS_PARTIAL_CACHE_TTL_MS = 60 * 1000;
 /** Arrays returned from a partial poll; invisible to JSON, used by cacheable. */
 const partialNewsSnapshots = new WeakSet<ReadonlyArray<NewsItem>>();
 const MAX_RSS_BYTES = 512 * 1024;
@@ -213,7 +216,7 @@ export const isPartialNews = (items: ReadonlyArray<NewsItem>): boolean =>
 export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
   cache.get(
     "news",
-    15 * 60 * 1000,
+    NEWS_CACHE_TTL_MS,
     async () => {
       const results = await Promise.allSettled(
         rssFeeds.map(async (feed) =>
@@ -256,7 +259,10 @@ export const getNews = (signal?: AbortSignal): Promise<NewsItem[]> =>
     {
       signal,
       staleWhileRevalidateMs: 30_000,
-      // Don't pin an empty list for the full window.
-      ttlForValue: (items) => (items.length === 0 ? 60 * 1000 : 15 * 60 * 1000),
+      // Don't pin a partial (or empty) list for the full window.
+      ttlForValue: (items) =>
+        isPartialNews(items) || items.length === 0
+          ? NEWS_PARTIAL_CACHE_TTL_MS
+          : NEWS_CACHE_TTL_MS,
     },
   );
