@@ -853,3 +853,209 @@ describe("flight enrichment budget", () => {
     );
   });
 });
+
+describe("getFlights producer budget", () => {
+  const delay = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  test("bounds total provider-chain time and marks result partial when providers are slow", async () => {
+    const providerCalls: string[] = [];
+    let firstAborted = false;
+
+    const { result, elapsed, second, callsAfterSecond } = await withFetch(
+      async (input, init) => {
+        const url = String(input);
+        if (isRouteLookup(url)) return fail(404);
+        if (url.includes("api.adsb.lol")) {
+          providerCalls.push("adsb.lol");
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              firstAborted = true;
+            },
+            { once: true },
+          );
+          await delay(120);
+          return success({ now: 1_760_000_000_000, ac: [] });
+        }
+        if (url.includes("api.airplanes.live")) {
+          providerCalls.push("airplanes.live");
+          await delay(120);
+          return success({ now: 1_760_000_000_000, ac: [] });
+        }
+        if (url.includes("api.aviationstack.com")) {
+          providerCalls.push("aviationstack");
+          await delay(120);
+          return success({ data: [] });
+        }
+        providerCalls.push("opensky");
+        await delay(120);
+        return success({ time: 1, states: null });
+      },
+      async () => {
+        const started = Date.now();
+        const result = await getFlights(undefined, { budgetMs: 60 });
+        const elapsed = Date.now() - started;
+        // The partial result is cached as partial (not complete), so an
+        // immediate retry replays it without hitting providers again.
+        const second = await getFlights(undefined, { budgetMs: 60 });
+        return { result, elapsed, second, callsAfterSecond: providerCalls.length };
+      },
+    );
+
+    expect(result).toEqual([]);
+    expect(isPartialFlightSnapshot(result)).toBe(true);
+    expect(isPartialFlightSnapshot(second)).toBe(true);
+    expect(providerCalls).toEqual(["adsb.lol"]);
+    expect(callsAfterSecond).toBe(1);
+    expect(firstAborted).toBe(true);
+    expect(elapsed).toBeLessThan(250);
+    expect(cache.peek("flights-sg-fallback", 10 * 60 * 1000)).toBeNull();
+  });
+
+  test("aborts the AviationStack fan-out at the budget and does not reach OpenSky", async () => {
+    let aviationStackCalls = 0;
+    let aviationStackAborted = 0;
+    let openSkyCalls = 0;
+
+    const { result, elapsed } = await withFetch(
+      async (input, init) => {
+        const url = String(input);
+        if (isRouteLookup(url)) return fail(404);
+        if (url.includes("api.adsb.lol") || url.includes("api.airplanes.live")) {
+          return success({ now: 1_760_000_000_000, ac: [] });
+        }
+        if (url.includes("api.aviationstack.com")) {
+          aviationStackCalls += 1;
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              aviationStackAborted += 1;
+            },
+            { once: true },
+          );
+          await delay(120);
+          return success({ data: [] });
+        }
+        openSkyCalls += 1;
+        return success({ time: 1, states: [openSkyRow("76c0a1")] });
+      },
+      async () => {
+        const started = Date.now();
+        const result = await getFlights(undefined, { budgetMs: 80 });
+        return { result, elapsed: Date.now() - started };
+      },
+    );
+
+    expect(result).toEqual([]);
+    expect(isPartialFlightSnapshot(result)).toBe(true);
+    expect(aviationStackCalls).toBe(4);
+    expect(aviationStackAborted).toBeGreaterThan(0);
+    expect(openSkyCalls).toBe(0);
+    expect(elapsed).toBeLessThan(250);
+  });
+
+  test("aborts a slow OpenSky request at the budget and marks the result partial", async () => {
+    let openSkyAborted = false;
+
+    const { result, elapsed } = await withFetch(
+      async (input, init) => {
+        const url = String(input);
+        if (isRouteLookup(url)) return fail(404);
+        if (url.includes("api.adsb.lol") || url.includes("api.airplanes.live")) {
+          return success({ now: 1_760_000_000_000, ac: [] });
+        }
+        if (url.includes("api.aviationstack.com")) {
+          return success({ data: [] });
+        }
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            openSkyAborted = true;
+          },
+          { once: true },
+        );
+        await delay(120);
+        return success({ time: 1, states: [openSkyRow("76c0a1")] });
+      },
+      async () => {
+        const started = Date.now();
+        const result = await getFlights(undefined, { budgetMs: 80 });
+        return { result, elapsed: Date.now() - started };
+      },
+    );
+
+    expect(result).toEqual([]);
+    expect(isPartialFlightSnapshot(result)).toBe(true);
+    expect(openSkyAborted).toBe(true);
+    expect(elapsed).toBeLessThan(250);
+  });
+
+  test("returns a later provider's data when earlier providers are slow but finish within budget", async () => {
+    let aviationStackCalls = 0;
+    let openSkyCalls = 0;
+
+    const result = await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (isRouteLookup(url)) return fail(404);
+        if (url.includes("api.adsb.lol")) {
+          await delay(120);
+          return success({ now: 1_760_000_000_000, ac: [] });
+        }
+        if (url.includes("api.airplanes.live")) {
+          await delay(10);
+          return success({
+            now: 1_760_000_000_000,
+            ac: [airplanesLiveAc("76a101")],
+          });
+        }
+        if (url.includes("api.aviationstack.com")) aviationStackCalls += 1;
+        else openSkyCalls += 1;
+        return fail(500);
+      },
+      () => getFlights(undefined, { budgetMs: 300 }),
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].icao24).toBe("76A101");
+    expect(isPartialFlightSnapshot(result)).toBe(false);
+    expect(aviationStackCalls).toBe(0);
+    expect(openSkyCalls).toBe(0);
+  });
+
+  test("leaves fast provider results unchanged within budget", async () => {
+    let fallbackCalls = 0;
+
+    const { result, fallback } = await withFetch(
+      async (input) => {
+        const url = String(input);
+        if (isRouteLookup(url)) return fail(404);
+        if (url.includes("api.adsb.lol")) {
+          return success({
+            now: 1_760_000_000_000,
+            ac: [airplanesLiveAc("76a201")],
+          });
+        }
+        fallbackCalls += 1;
+        return fail(500);
+      },
+      async () => {
+        const result = await getFlights(undefined, { budgetMs: 300 });
+        return {
+          result,
+          fallback: cache.peek<FlightState[]>(
+            "flights-sg-fallback",
+            10 * 60 * 1000,
+          ),
+        };
+      },
+    );
+
+    expect(result).toHaveLength(1);
+    expect(result[0].icao24).toBe("76A201");
+    expect(isPartialFlightSnapshot(result)).toBe(false);
+    expect(fallback).toEqual(result);
+    expect(fallbackCalls).toBe(0);
+  });
+});

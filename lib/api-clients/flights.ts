@@ -223,6 +223,8 @@ const toFlightStateFromAirplanesLive = (
 const fetchFlightsFromAdsbV2 = async (
   service: string,
   baseUrl: string,
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
 ): Promise<FlightState[]> => {
   const url = `${baseUrl}/point/${CHANGI_COORDS.lat}/${CHANGI_COORDS.lon}/${ADSB_RADIUS_NM}`;
   const response = await httpGetJson(
@@ -230,7 +232,8 @@ const fetchFlightsFromAdsbV2 = async (
     url,
     { Accept: "application/json" },
     AirplanesLiveResponseSchema,
-    FLIGHT_TIMEOUT_MS,
+    timeoutMs,
+    signal,
   );
   const nowMs = Number.isFinite(response.now) ? (response.now as number) : null;
   const deduped = new Map<string, FlightState>();
@@ -332,6 +335,8 @@ const toFlightStateFromAviationStack = (
 const fetchAviationStackEndpoint = async (
   apiKey: string,
   filter: Record<string, string>,
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
 ): Promise<AviationStackFlight[]> => {
   const params = new URLSearchParams({
     access_key: apiKey,
@@ -343,7 +348,8 @@ const fetchAviationStackEndpoint = async (
     `${AVIATIONSTACK_BASE_URL}/flights?${params.toString()}`,
     { Accept: "application/json" },
     AviationStackResponseSchema,
-    FLIGHT_TIMEOUT_MS,
+    timeoutMs,
+    signal,
   );
   if (response.error) {
     throw new ExternalApiError({
@@ -357,7 +363,10 @@ const fetchAviationStackEndpoint = async (
   return response.data ?? [];
 };
 
-const fetchFlightsFromAviationStack = async (): Promise<FlightState[]> => {
+const fetchFlightsFromAviationStack = async (
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
+): Promise<FlightState[]> => {
   const apiKey = getAviationStackApiKey();
   // Endpoints fail independently; only all of them failing is an error.
   const filters: Array<Record<string, string>> = [
@@ -367,7 +376,9 @@ const fetchFlightsFromAviationStack = async (): Promise<FlightState[]> => {
     { arr_icao: "WSSL" },
   ];
   const batches = await Promise.allSettled(
-    filters.map((filter) => fetchAviationStackEndpoint(apiKey, filter)),
+    filters.map((filter) =>
+      fetchAviationStackEndpoint(apiKey, filter, signal, timeoutMs),
+    ),
   );
 
   const succeeded = batches.flatMap((batch) =>
@@ -446,7 +457,10 @@ const toFlightStateFromOpenSky = (
   };
 };
 
-const fetchFlightsFromOpenSky = async (): Promise<FlightState[]> => {
+const fetchFlightsFromOpenSky = async (
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
+): Promise<FlightState[]> => {
   const params = new URLSearchParams({
     lamin: String(SG_BOUNDS.lamin),
     lomin: String(SG_BOUNDS.lomin),
@@ -460,7 +474,8 @@ const fetchFlightsFromOpenSky = async (): Promise<FlightState[]> => {
     `${OPENSKY_BASE_URL}/states/all?${params.toString()}`,
     { Accept: "application/json" },
     OpenSkyResponseSchema,
-    FLIGHT_TIMEOUT_MS,
+    timeoutMs,
+    signal,
   );
   return (response.states ?? [])
     .map((row) => toFlightStateFromOpenSky(row))
@@ -485,9 +500,10 @@ const formatRouteEndpoint = (
  * overflights (e.g. SUB -> KUL) and confirm true SIN/XSP arrivals/departures.
  *
  * Route lookups run through the same shared limiter as all other flight-route
- * work. The budget starts when the flight producer starts, so the upstream
- * flight fetch and enrichment together leave room under the dashboard's 15 s
- * client timeout.
+ * work. The budget starts when the flight producer starts and bounds the
+ * whole producer — provider chain plus enrichment — so a response always
+ * lands inside the dashboard's 15 s client timeout (and the 20 s route
+ * deadline), with margin for network and serialisation after the cut.
  */
 export const FLIGHT_ROUTE_LOOKUP_CONCURRENCY = MAX_CONCURRENT_ROUTE_LOOKUPS;
 export const FLIGHT_PRODUCER_BUDGET_MS = 13_000;
@@ -625,63 +641,127 @@ export const filterToSingaporeInboundOutbound = async (
   );
 };
 
-export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
+export const getFlights = (
+  signal?: AbortSignal,
+  options?: { readonly budgetMs?: number },
+): Promise<FlightState[]> =>
   cache.get(
     "flights-sg",
     FLIGHTS_CACHE_TTL_MS,
     async () => {
+      const budgetMs = options?.budgetMs ?? FLIGHT_PRODUCER_BUDGET_MS;
       const producerStartedAt = Date.now();
-      let flights = await fetchFlightsFromAdsbV2(
-        "adsb.lol",
-        ADSB_LOL_BASE_URL,
-      ).catch(emptyOnExternalApiError);
-      if (flights.length === 0) {
-        flights = await fetchFlightsFromAdsbV2(
-          "airplanes.live",
-          AIRPLANES_LIVE_BASE_URL,
-        ).catch(emptyOnExternalApiError);
-      }
-      if (flights.length === 0) {
-        flights = await fetchFlightsFromAviationStack().catch(
-          emptyOnExternalApiError,
+      const deadlineMs = producerStartedAt + budgetMs;
+      // The budget bounds the whole producer: each provider only gets the
+      // time left, and the controller aborts whichever request is in flight
+      // when it fires so no fetch is leaked past the deadline.
+      const budgetController = new AbortController();
+      const budgetTimer = setTimeout(
+        () => budgetController.abort(),
+        Math.max(0, budgetMs),
+      );
+      const budgetCut = (): boolean =>
+        budgetController.signal.aborted || Date.now() >= deadlineMs;
+      const remainingTimeoutMs = (): number =>
+        Math.min(FLIGHT_TIMEOUT_MS, Math.max(0, deadlineMs - Date.now()));
+
+      let providerCut = false;
+      const runProvider = async (
+        fetchFlights: () => Promise<FlightState[]>,
+      ): Promise<FlightState[]> => {
+        if (budgetCut()) {
+          providerCut = true;
+          return [];
+        }
+        try {
+          return await fetchFlights();
+        } catch (error) {
+          // A cut swallows the provider failure (timeout/abort) into a
+          // partial snapshot; otherwise keep the existing behaviour.
+          if (budgetCut()) {
+            providerCut = true;
+            return [];
+          }
+          return emptyOnExternalApiError(error);
+        }
+      };
+
+      try {
+        let flights = await runProvider(() =>
+          fetchFlightsFromAdsbV2(
+            "adsb.lol",
+            ADSB_LOL_BASE_URL,
+            budgetController.signal,
+            remainingTimeoutMs(),
+          ),
         );
-      }
-      if (flights.length === 0) {
-        flights = await fetchFlightsFromOpenSky().catch(emptyOnExternalApiError);
-      }
+        if (flights.length === 0 && !budgetCut()) {
+          flights = await runProvider(() =>
+            fetchFlightsFromAdsbV2(
+              "airplanes.live",
+              AIRPLANES_LIVE_BASE_URL,
+              budgetController.signal,
+              remainingTimeoutMs(),
+            ),
+          );
+        }
+        if (flights.length === 0 && !budgetCut()) {
+          flights = await runProvider(() =>
+            fetchFlightsFromAviationStack(
+              budgetController.signal,
+              remainingTimeoutMs(),
+            ),
+          );
+        }
+        if (flights.length === 0 && !budgetCut()) {
+          flights = await runProvider(() =>
+            fetchFlightsFromOpenSky(
+              budgetController.signal,
+              remainingTimeoutMs(),
+            ),
+          );
+        }
+        if (budgetCut()) providerCut = true;
 
-      const filtered = await filterToSingaporeInboundOutbound(
-        flights,
-        producerStartedAt + FLIGHT_PRODUCER_BUDGET_MS,
-      );
+        const filtered = await filterToSingaporeInboundOutbound(
+          flights,
+          deadlineMs,
+        );
 
-      const partial = isPartialFlightSnapshot(filtered);
-      const sorted = filtered
-        .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))
-        .slice(0, 120);
-      if (partial) partialFlightSnapshots.add(sorted);
+        // Checking the partial flag here (and adding it to `sorted` below)
+        // is what keeps a cut result out of the shared CDN cache via
+        // `cacheable` in the route, and picks the partial TTL in
+        // `ttlForValue` below instead of being cached as if complete.
+        const partial = providerCut || isPartialFlightSnapshot(filtered);
+        const sorted = filtered
+          .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))
+          .slice(0, 120);
+        if (partial) partialFlightSnapshots.add(sorted);
 
-      if (sorted.length > 0 && !partial) {
-        cache.set(FLIGHTS_FALLBACK_KEY, sorted);
-      }
-      if (sorted.length > 0) return sorted;
+        if (sorted.length > 0 && !partial) {
+          cache.set(FLIGHTS_FALLBACK_KEY, sorted);
+        }
+        if (sorted.length > 0) return sorted;
 
-      const fallback = cache.peek<FlightState[]>(
-        FLIGHTS_FALLBACK_KEY,
-        FLIGHTS_FALLBACK_MAX_AGE_MS,
-      );
-      if (!fallback) {
-        if (!partial) return [];
-        const marked: FlightState[] = [];
+        const fallback = cache.peek<FlightState[]>(
+          FLIGHTS_FALLBACK_KEY,
+          FLIGHTS_FALLBACK_MAX_AGE_MS,
+        );
+        if (!fallback) {
+          if (!partial) return [];
+          const marked: FlightState[] = [];
+          partialFlightSnapshots.add(marked);
+          return marked;
+        }
+        if (!partial) return fallback;
+        // A budget-truncated poll can still show yesterday's complete snapshot,
+        // but the response must not be shared or overwrite the fallback.
+        const marked = [...fallback];
         partialFlightSnapshots.add(marked);
         return marked;
+      } finally {
+        clearTimeout(budgetTimer);
       }
-      if (!partial) return fallback;
-      // A budget-truncated poll can still show yesterday's complete snapshot,
-      // but the response must not be shared or overwrite the fallback.
-      const marked = [...fallback];
-      partialFlightSnapshots.add(marked);
-      return marked;
     },
     {
       signal,
