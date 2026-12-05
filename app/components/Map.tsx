@@ -62,7 +62,10 @@ import { describeParkFeature, PARK_KIND_TITLE } from "@/lib/parks";
 import { photosForPark } from "@/lib/park-photos";
 import { LAYER_BY_KEY, type SensorKey } from "@/lib/layers";
 import { mapStyleUrl } from "@/lib/map-style";
-import { createMapLifecycleController } from "@/lib/map-lifecycle";
+import {
+  createAppliedSearchTargetTracker,
+  createMapLifecycleController,
+} from "@/lib/map-lifecycle";
 import { DEFAULT_MAP_CAMERA, type MapCameraView } from "@/lib/view-link";
 import type { Theme } from "@/lib/theme";
 import { heatStressAdvisory } from "@/lib/environment";
@@ -199,8 +202,8 @@ type MapCamera = {
   pitch: number;
 };
 let carriedCamera: MapCamera | null = null;
-/** Search targets already honoured, shared across theme remounts. */
-const appliedSearchTargets = new WeakSet<MapSearchTarget>();
+/** Search targets already honoured, tracked per map instance; see lib/map-lifecycle. */
+const appliedSearchTargets = createAppliedSearchTargetTracker<MapSearchTarget>();
 /** Last bus-route overlay framed, shared across theme remounts. */
 let lastFittedBusRouteKey: string | null = null;
 
@@ -553,10 +556,9 @@ function fitBusRouteOnce(map: maplibregl.Map, overlay: BusRouteOverlay | null): 
   if (!key) lastFittedBusRouteKey = null;
 }
 
-/** Honoured once per target object; remounts reuse the same object. */
+/** Honoured once per target object per map; remounts reuse the same object. */
 function applySearchTarget(map: maplibregl.Map, target: MapSearchTarget | null): void {
-  if (!target || appliedSearchTargets.has(target)) return;
-  appliedSearchTargets.add(target);
+  if (!target || !appliedSearchTargets.claim(map, target)) return;
   map.flyTo({
     center: [target.lng, target.lat],
     zoom: target.zoom,
@@ -1014,6 +1016,10 @@ function useMapController({
   const onCameraChangeRef = useRef(onCameraChange);
   const initialCameraRef = useRef<MapCameraView | null>(initialCamera);
   const appliedInitialCameraRef = useRef<MapCameraView | null>(null);
+  // Whether this component instance already created a map. A second creation
+  // in the same instance is a StrictMode remount, whose surviving map must
+  // re-apply search targets; only a fresh instance (theme remount) inherits.
+  const createdMapInInstanceRef = useRef(false);
   const hoverPopupRef = useRef<maplibregl.Popup | null>(null);
   const mrtLinesRef = useRef<MRTGeoJson | null>(null);
   const mrtRouteSegmentsRef = useRef<MrtRouteSegment[]>(mrtRouteSegments);
@@ -1376,6 +1382,12 @@ function useMapController({
       reportMapInitError(error);
       return;
     }
+
+    // First map of a fresh component instance (a theme remount) inherits the
+    // targets the previous map honoured; a same-instance remount (StrictMode
+    // throwaway) must apply them itself.
+    appliedSearchTargets.begin(map, !createdMapInInstanceRef.current);
+    createdMapInInstanceRef.current = true;
 
     mapLoadedRef.current = false;
     let mapDisposed = false;
@@ -2973,6 +2985,9 @@ function useMapController({
       if (cleanedUp) return;
       cleanedUp = true;
       mapDisposed = true;
+      // A loaded map carries its honoured targets to a theme remount; a
+      // throwaway or failed one (not loaded) discards them.
+      appliedSearchTargets.dispose(map, mapLoadedRef.current);
       compactMedia?.removeEventListener("change", syncCompactZoomRanges);
       removeMapLoadListener();
       window.clearTimeout(loadTimeoutId);

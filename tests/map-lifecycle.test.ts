@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { createMapLifecycleController } from "@/lib/map-lifecycle";
+import {
+  createAppliedSearchTargetTracker,
+  createMapLifecycleController,
+} from "@/lib/map-lifecycle";
 
 describe("map lifecycle controller", () => {
   test("runs cleanup requested before registration once registered, keeping the requested capture flag", () => {
@@ -77,5 +80,98 @@ describe("map lifecycle controller", () => {
 
     expect(removeCalls).toBe(1);
     expect(listeners.size).toBe(0);
+  });
+});
+
+type SearchTarget = { lat: number; lng: number; zoom: number };
+const searchTarget = (): SearchTarget => ({ lat: 1.35, lng: 103.82, zoom: 15 });
+
+describe("applied search target tracker", () => {
+  test("claims a target once per map instance and never claims null", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const map = {};
+    const target = searchTarget();
+    tracker.begin(map, true);
+
+    expect(tracker.claim(map, null)).toBe(false);
+    expect(tracker.claim(map, target)).toBe(true);
+    expect(tracker.claim(map, target)).toBe(false);
+    // A new target object is a new search, even with the same coordinates.
+    expect(tracker.claim(map, searchTarget())).toBe(true);
+  });
+
+  test("a throwaway map disposed before load does not consume the target for the surviving map", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const throwaway = {};
+    const surviving = {};
+    const target = searchTarget();
+
+    tracker.begin(throwaway, true);
+    expect(tracker.claim(throwaway, target)).toBe(true);
+    tracker.dispose(throwaway, false);
+
+    tracker.begin(surviving, false);
+    expect(tracker.claim(surviving, target)).toBe(true);
+    expect(tracker.claim(surviving, target)).toBe(false);
+  });
+
+  test("a same-instance remount re-applies a target consumed by its throwaway predecessor", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const throwaway = {};
+    const surviving = {};
+    const target = searchTarget();
+
+    tracker.begin(throwaway, true);
+    expect(tracker.claim(throwaway, target)).toBe(true);
+    tracker.dispose(throwaway, true);
+
+    // Same component instance (dev StrictMode): begin without inheritance.
+    tracker.begin(surviving, false);
+    expect(tracker.claim(surviving, target)).toBe(true);
+  });
+
+  test("a theme remount inherits applied targets and does not re-fly the camera", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const dark = {};
+    const light = {};
+    const target = searchTarget();
+
+    tracker.begin(dark, true);
+    expect(tracker.claim(dark, target)).toBe(true);
+    tracker.dispose(dark, true);
+
+    // Fresh component instance (key={theme}): begin with inheritance.
+    tracker.begin(light, true);
+    expect(tracker.claim(light, target)).toBe(false);
+  });
+
+  test("only targets applied to the disposed loaded map are inherited by the next map", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const first = {};
+    const second = {};
+    const applied = searchTarget();
+    const notYetApplied = searchTarget();
+
+    tracker.begin(first, true);
+    expect(tracker.claim(first, applied)).toBe(true);
+    tracker.dispose(first, true);
+
+    tracker.begin(second, true);
+    expect(tracker.claim(second, applied)).toBe(false);
+    expect(tracker.claim(second, notYetApplied)).toBe(true);
+  });
+
+  test("disposing before load discards applied targets instead of carrying them", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const failed = {};
+    const next = {};
+    const target = searchTarget();
+
+    tracker.begin(failed, true);
+    expect(tracker.claim(failed, target)).toBe(true);
+    tracker.dispose(failed, false);
+
+    tracker.begin(next, true);
+    expect(tracker.claim(next, target)).toBe(true);
   });
 });
