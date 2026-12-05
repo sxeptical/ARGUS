@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { buildRainMapData, quietRainSummary } from "@/lib/rain-map";
+import type { ForecastAreaGeometry } from "@/lib/data/forecast-areas-geometry";
+import type { GeoFilter } from "@/lib/geo-filter";
+import {
+  buildRainMapData,
+  filterAreaNamesByGeoFilter,
+  minimapAreaStatusLabel,
+  quietRainSummary,
+  radiusGeometryStatusText,
+  rainRadiusGeometryState,
+} from "@/lib/rain-map";
 import type { RainOutlook, WeatherAlerts } from "@/types";
 
 const EMPTY_STORMS: WeatherAlerts = { rain: null, lightning: null };
@@ -58,6 +67,116 @@ describe("rain map availability", () => {
     const result = buildRainMapData("2h", EMPTY_STORMS, outlook);
     expect(result.available).toEqual({ rain: false, lightning: false, outlook: true });
     expect(result.active).toEqual([]);
+  });
+});
+
+// Bedok's label point is 1.321, 103.924. This polygon crosses a 1 km radius
+// centred at 103.945, 1.321 (its east edge is ~550 m away) while the label
+// point itself is ~2.3 km from that centre.
+const BEDOK_POLYGON: ForecastAreaGeometry = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [103.9, 1.31],
+      [103.95, 1.31],
+      [103.95, 1.33],
+      [103.9, 1.33],
+      [103.9, 1.31],
+    ],
+  ],
+};
+const RADIUS_NEAR_BEDOK_EDGE: GeoFilter = { center: [103.945, 1.321], radiusM: 1_000 };
+const READY_BEDOK_GEOMETRY = {
+  status: "ready" as const,
+  map: new Map([["bedok", BEDOK_POLYGON]]),
+};
+const LOADING_GEOMETRY = { status: "loading" as const, map: null };
+const ERROR_GEOMETRY = { status: "error" as const, map: null };
+const RAINING_BEDOK: WeatherAlerts = {
+  rain: { ...DRY_RAIN, rainingAreas: ["Bedok"], rainingStations: 1, maxMm: 2 },
+  lightning: QUIET_LIGHTNING,
+};
+
+describe("rain radius before forecast geometry loads", () => {
+  test("gates only the radius case on geometry status", () => {
+    expect(rainRadiusGeometryState(RADIUS_NEAR_BEDOK_EDGE, "idle")).toBe("loading");
+    expect(rainRadiusGeometryState(RADIUS_NEAR_BEDOK_EDGE, "loading")).toBe("loading");
+    expect(rainRadiusGeometryState(RADIUS_NEAR_BEDOK_EDGE, "error")).toBe("unavailable");
+    expect(rainRadiusGeometryState(RADIUS_NEAR_BEDOK_EDGE, "ready")).toBe("ready");
+    expect(rainRadiusGeometryState(null, "error")).toBeNull();
+    expect(radiusGeometryStatusText("loading")).toBe("Loading rain areas…");
+    expect(radiusGeometryStatusText("unavailable")).toBe("Rain unavailable for radius");
+    expect(radiusGeometryStatusText("ready")).toBeNull();
+    expect(radiusGeometryStatusText(null)).toBeNull();
+  });
+
+  test("does not claim a count, active set, or outside radius while geometry loads", () => {
+    const result = buildRainMapData(
+      "now",
+      RAINING_BEDOK,
+      EMPTY_OUTLOOK,
+      RADIUS_NEAR_BEDOK_EDGE,
+      LOADING_GEOMETRY,
+    );
+    expect(result.radiusGeometry).toBe("loading");
+    expect(result.inRadiusCount).toBeNull();
+    expect(result.active).toEqual([]);
+    const bedok = result.dots.find((dot) => dot.name === "Bedok");
+    expect(bedok).toMatchObject({ inRadius: null, active: null });
+    expect(minimapAreaStatusLabel(bedok!, "loading")).toBe("Loading rain areas…");
+  });
+
+  test("says rain is unavailable for the radius when geometry failed", () => {
+    const result = buildRainMapData(
+      "now",
+      RAINING_BEDOK,
+      EMPTY_OUTLOOK,
+      RADIUS_NEAR_BEDOK_EDGE,
+      ERROR_GEOMETRY,
+    );
+    expect(result.radiusGeometry).toBe("unavailable");
+    expect(result.inRadiusCount).toBeNull();
+    expect(result.active).toEqual([]);
+    const bedok = result.dots.find((dot) => dot.name === "Bedok");
+    expect(bedok).toMatchObject({ inRadius: null, active: null });
+    expect(minimapAreaStatusLabel(bedok!, "unavailable")).toBe("Rain unavailable for radius");
+  });
+
+  test("matches master polygon results once geometry is ready", () => {
+    const result = buildRainMapData(
+      "now",
+      RAINING_BEDOK,
+      EMPTY_OUTLOOK,
+      RADIUS_NEAR_BEDOK_EDGE,
+      READY_BEDOK_GEOMETRY,
+    );
+    expect(result.radiusGeometry).toBe("ready");
+    expect(result.inRadiusCount).toBe(1);
+    expect(result.active.map((area) => area.name)).toEqual(["Bedok"]);
+    expect(result.dots.find((dot) => dot.name === "Bedok")).toMatchObject({
+      inRadius: true,
+      active: { name: "Bedok", label: "Raining" },
+    });
+    expect(
+      filterAreaNamesByGeoFilter(["Bedok"], RADIUS_NEAR_BEDOK_EDGE, READY_BEDOK_GEOMETRY.map),
+    ).toEqual(["Bedok"]);
+  });
+
+  test("without a radius, unloaded geometry changes nothing", () => {
+    const result = buildRainMapData(
+      "now",
+      RAINING_BEDOK,
+      EMPTY_OUTLOOK,
+      null,
+      LOADING_GEOMETRY,
+    );
+    expect(result.radiusGeometry).toBeNull();
+    expect(result.inRadiusCount).toBe(47);
+    expect(result.active.map((area) => area.name)).toEqual(["Bedok"]);
+    expect(result.dots.find((dot) => dot.name === "Bedok")).toMatchObject({
+      inRadius: true,
+      active: { name: "Bedok", label: "Raining" },
+    });
   });
 });
 
