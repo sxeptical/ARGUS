@@ -104,6 +104,20 @@ export const getRouteLookupStats = (): RouteLookupStats => ({
   queued: queuedRouteLookups.length,
 });
 
+/**
+ * Test-only: forget all in-flight/queued limiter state so one test cannot
+ * leak slots into the next. Call only while no lookup is running; queued
+ * acquires are dropped rather than resolved.
+ */
+export function __resetRouteLookupLimiterForTests(): void {
+  activeRouteLookups = 0;
+  activeUserLookups = 0;
+  activeEnrichmentLookups = 0;
+  activeBackgroundLookups = 0;
+  lookupSequence = 0;
+  queuedRouteLookups.length = 0;
+}
+
 const canStartRouteLookup = (priority: FlightRoutePriority): boolean => {
   if (priority === "user") {
     return activeRouteLookups < MAX_CONCURRENT_ROUTE_LOOKUPS;

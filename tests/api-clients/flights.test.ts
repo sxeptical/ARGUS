@@ -7,7 +7,10 @@ import {
   getFlights,
   isPartialFlightSnapshot,
 } from "@/lib/api-clients/flights";
-import { getFlightRoute } from "@/lib/api-clients/flight-route";
+import {
+  __resetRouteLookupLimiterForTests,
+  getFlightRoute,
+} from "@/lib/api-clients/flight-route";
 import {
   rejection,
   withFetch,
@@ -19,6 +22,8 @@ const originalKey = process.env.AVIATIONSTACK_API_KEY;
 
 beforeEach(() => {
   process.env.AVIATIONSTACK_API_KEY = API_KEY;
+  // Limiter state is module-level, unlike the cache withFetch clears.
+  __resetRouteLookupLimiterForTests();
 });
 
 afterEach(() => {
@@ -544,26 +549,47 @@ describe("getFlights route enrichment", () => {
         alt_baro: 8_000,
       }),
     );
-    let active = 0;
+    // Route fetches are released by the test, so the in-flight count at
+    // the assertion point is exactly what the limiter chose to start.
+    const pendingRoutes: Array<() => void> = [];
     let peak = 0;
 
-    const result = await runGetFlights(async (input) => {
+    const flush = (): Promise<void> =>
+      new Promise<void>((resolve) => setImmediate(resolve));
+    const releaseRoutes = (): void => {
+      for (const release of pendingRoutes.splice(0)) release();
+    };
+
+    const resultPromise = runGetFlights(async (input) => {
       const url = String(input);
       if (url.includes("api.adsb.lol")) {
         return success({ now: 1_760_000_000_000, ac: flock });
       }
       if (isRouteLookup(url)) {
-        active += 1;
-        peak = Math.max(peak, active);
-        await new Promise((resolve) => setTimeout(resolve, 2));
-        active -= 1;
-        return fail(404);
+        peak = Math.max(peak, pendingRoutes.length + 1);
+        return new Promise<Response>((resolve) => {
+          pendingRoutes.push(() =>
+            resolve(new Response("not found", { status: 404 })),
+          );
+        });
       }
       throw new Error("Fallbacks must not be called");
     });
 
+    await flush();
+    // Enrichment workers alone would start 16 lookups; the limiter's
+    // non-user cap holds the 16th in its queue at exactly 15 in flight.
+    expect(pendingRoutes).toHaveLength(15);
+    expect(peak).toBe(15);
+
+    for (let i = 0; i < 100 && pendingRoutes.length > 0; i += 1) {
+      releaseRoutes();
+      await flush();
+    }
+
+    const result = await resultPromise;
     expect(result).toHaveLength(40);
-    expect(peak).toBeLessThanOrEqual(15);
+    expect(peak).toBe(15);
   });
 });
 
