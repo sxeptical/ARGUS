@@ -62,6 +62,7 @@ import { describeParkFeature, PARK_KIND_TITLE } from "@/lib/parks";
 import { photosForPark } from "@/lib/park-photos";
 import { LAYER_BY_KEY, type SensorKey } from "@/lib/layers";
 import { mapStyleUrl } from "@/lib/map-style";
+import { createMapLifecycleController } from "@/lib/map-lifecycle";
 import { DEFAULT_MAP_CAMERA, type MapCameraView } from "@/lib/view-link";
 import type { Theme } from "@/lib/theme";
 import { heatStressAdvisory } from "@/lib/environment";
@@ -1322,6 +1323,21 @@ function useMapController({
 
     const startupCamera = initialCameraRef.current;
     // Keep data panels usable if map construction fails (for example, no WebGL2).
+    const reportMapInitError = (error: unknown) => {
+      console.error(
+        "Map unavailable; dashboard continues without the map layer",
+        error,
+      );
+      // The map constructor is an external system: report its failure through
+      // a callback so the state update is not a synchronous effect write.
+      queueMicrotask(() =>
+        setMapInitError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Map could not be initialized",
+        ),
+      );
+    };
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
@@ -1339,7 +1355,11 @@ function useMapController({
       if (!carriedCamera && startupCamera) {
         appliedInitialCameraRef.current = startupCamera;
       }
-
+    } catch (error) {
+      reportMapInitError(error);
+      return;
+    }
+    try {
       map.addControl(new maplibregl.NavigationControl(), "top-right");
       map.addControl(
         new maplibregl.GeolocateControl({
@@ -1350,26 +1370,20 @@ function useMapController({
         "top-right",
       );
     } catch (error) {
-      console.error(
-        "Map unavailable; dashboard continues without the map layer",
-        error,
-      );
-      // The map constructor is an external system: report its failure through
-      // a callback so the state update is not a synchronous effect write.
-      queueMicrotask(() =>
-        setMapInitError(
-          error instanceof Error && error.message
-            ? error.message
-            : "Map could not be initialized",
-        ),
-      );
+      // The map exists even though a control failed; release it instead of
+      // leaving its worker running behind the unavailable fallback.
+      map.remove();
+      reportMapInitError(error);
       return;
     }
 
     mapLoadedRef.current = false;
     let mapDisposed = false;
     let cleanedUp = false;
-    let cleanupMap: (captureCamera: boolean) => void = () => {};
+    // failMap below can fire before the real cleanup is registered at the
+    // end of setup; the controller runs it then, exactly once, instead of
+    // calling a placeholder and leaving the map alive until unmount.
+    const lifecycle = createMapLifecycleController();
     const loadTimeoutId = window.setTimeout(() => {
       if (mapLoadedRef.current || mapDisposed) return;
       failMap("Map timed out while loading");
@@ -1381,7 +1395,7 @@ function useMapController({
       setMapInitError(message);
       // The fallback replaces the container; release WebGL, the worker, the
       // observer and every listener instead of leaving a hidden map running.
-      cleanupMap(false);
+      lifecycle.dispose(false);
     }
     // A failed remote style never fires `load`, which would leave a blank
     // canvas forever. Surface it through the existing unavailable fallback,
@@ -2953,7 +2967,9 @@ function useMapController({
     };
     compactMedia?.addEventListener("change", syncCompactZoomRanges);
 
-    cleanupMap = (captureCamera: boolean) => {
+    mapRef.current = map;
+
+    lifecycle.registerCleanup((captureCamera: boolean) => {
       if (cleanedUp) return;
       cleanedUp = true;
       mapDisposed = true;
@@ -2979,11 +2995,9 @@ function useMapController({
       }
       map.remove();
       mapRef.current = null;
-    };
+    });
 
-    mapRef.current = map;
-
-    return () => cleanupMap(true);
+    return () => lifecycle.dispose(true);
   }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, heatStressRef, incidentsRef, trafficSpeedsRef, windRef, MAP_COLORS, theme, busStopOpacity]);
 
   useEffect(() => {
