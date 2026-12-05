@@ -123,7 +123,9 @@ describe("rain radius before forecast geometry loads", () => {
     expect(result.active).toEqual([]);
     const bedok = result.dots.find((dot) => dot.name === "Bedok");
     expect(bedok).toMatchObject({ inRadius: null, active: null });
-    expect(minimapAreaStatusLabel(bedok!, "loading")).toBe("Loading rain areas…");
+    expect(
+      minimapAreaStatusLabel(bedok!, "now", { rain: true, lightning: true, outlook: true }, "loading"),
+    ).toBe("Loading rain areas…");
   });
 
   test("says rain is unavailable for the radius when geometry failed", () => {
@@ -139,7 +141,14 @@ describe("rain radius before forecast geometry loads", () => {
     expect(result.active).toEqual([]);
     const bedok = result.dots.find((dot) => dot.name === "Bedok");
     expect(bedok).toMatchObject({ inRadius: null, active: null });
-    expect(minimapAreaStatusLabel(bedok!, "unavailable")).toBe("Rain unavailable for radius");
+    expect(
+      minimapAreaStatusLabel(
+        bedok!,
+        "now",
+        { rain: true, lightning: true, outlook: true },
+        "unavailable",
+      ),
+    ).toBe("Rain unavailable for radius");
   });
 
   test("matches master polygon results once geometry is ready", () => {
@@ -177,6 +186,56 @@ describe("rain radius before forecast geometry loads", () => {
       inRadius: true,
       active: { name: "Bedok", label: "Raining" },
     });
+  });
+});
+
+describe("minimap area label when a feed is missing", () => {
+  const allAvailable = { rain: true, lightning: true, outlook: true };
+  const quietDot = { inRadius: true, active: null };
+
+  test("a missing now feed reads Unavailable, never Dry", () => {
+    expect(minimapAreaStatusLabel(quietDot, "now", { ...allAvailable, rain: false }, null)).toBe(
+      "Unavailable",
+    );
+    expect(
+      minimapAreaStatusLabel(quietDot, "now", { ...allAvailable, lightning: false }, null),
+    ).toBe("Unavailable");
+    expect(
+      minimapAreaStatusLabel(quietDot, "now", { rain: false, lightning: false, outlook: true }, null),
+    ).toBe("Unavailable");
+  });
+
+  test("a complete now feed with no activity is Dry", () => {
+    expect(minimapAreaStatusLabel(quietDot, "now", allAvailable, null)).toBe("Dry");
+  });
+
+  test("a missing 2h outlook reads Unavailable, a present one can be Dry", () => {
+    expect(minimapAreaStatusLabel(quietDot, "2h", { ...allAvailable, outlook: false }, null)).toBe(
+      "Unavailable",
+    );
+    expect(minimapAreaStatusLabel(quietDot, "2h", allAvailable, null)).toBe("Dry");
+    // The current feeds do not decide the 2h window.
+    expect(
+      minimapAreaStatusLabel(quietDot, "2h", { rain: false, lightning: false, outlook: true }, null),
+    ).toBe("Dry");
+  });
+
+  test("known activity and outside-radius still win over a missing feed", () => {
+    const activeDot = {
+      inRadius: true,
+      active: { name: "Bedok", lat: 1.321, lng: 103.924, tone: "warning" as const, label: "Lightning", lightning: true },
+    };
+    expect(minimapAreaStatusLabel(activeDot, "now", { ...allAvailable, rain: false }, null)).toBe(
+      "Lightning",
+    );
+    expect(
+      minimapAreaStatusLabel(
+        { inRadius: false, active: null },
+        "now",
+        { ...allAvailable, rain: false },
+        null,
+      ),
+    ).toBe("Outside radius");
   });
 });
 

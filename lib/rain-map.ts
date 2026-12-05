@@ -352,16 +352,23 @@ export function buildRainMapData(
 /**
  * Status text for one minimap area. An area outside a known radius or with
  * known activity says so; while radius results are gated by missing forecast
- * geometry it must not claim "Outside radius" or "Dry".
+ * geometry it must not claim "Outside radius" or "Dry", and an inactive area
+ * is only "Dry" when the feed for this window is actually present — a
+ * missing feed reads "Unavailable", never "Dry".
  */
 export function minimapAreaStatusLabel(
   dot: Pick<MinimapAreaDot, "inRadius" | "active">,
+  window: RainMapWindow,
+  available: RainFeedAvailability,
   radiusGeometry: RainRadiusGeometryState | null,
 ): string {
   if (dot.inRadius === false) return "Outside radius";
   if (dot.active) return dot.active.label;
   const gateText = radiusGeometryStatusText(radiusGeometry);
   if (gateText) return gateText;
+  const feedKnown =
+    window === "now" ? available.rain && available.lightning : available.outlook;
+  if (!feedKnown) return "Unavailable";
   return "Dry";
 }
 

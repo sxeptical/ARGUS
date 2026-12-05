@@ -770,12 +770,14 @@ function SingaporeRainMinimap({
   rainWindow,
   dots,
   geoFilter,
+  available,
   radiusGeometry,
   onFocusLocation,
 }: {
   rainWindow: RainMapWindow;
   dots: ReadonlyArray<MinimapAreaDot>;
   geoFilter?: GeoFilter | null;
+  available: { readonly rain: boolean; readonly lightning: boolean; readonly outlook: boolean };
   radiusGeometry: RainRadiusGeometryState | null;
   onFocusLocation?: (target: { lat: number; lng: number; zoom: number }) => void;
 }) {
@@ -806,7 +808,7 @@ function SingaporeRainMinimap({
         {orderedDots.map((dot) => {
           const isHovered = hoveredDot?.name === dot.name;
           const color = dot.active ? RAIN_DOT_COLOR[dot.active.tone] : "var(--color-muted)";
-          const label = `${dot.name}: ${minimapAreaStatusLabel(dot, radiusGeometry)}`;
+          const label = `${dot.name}: ${minimapAreaStatusLabel(dot, rainWindow, available, radiusGeometry)}`;
           const fill = dot.active ? color : "var(--color-surface-raised)";
           const fillOpacity =
             dot.inRadius === false
@@ -901,7 +903,7 @@ function SingaporeRainMinimap({
                     : "text-muted"
               }
             >
-              {minimapAreaStatusLabel(hoveredDot, radiusGeometry)}
+              {minimapAreaStatusLabel(hoveredDot, rainWindow, available, radiusGeometry)}
             </span>
           </div>
         ) : (
@@ -1181,6 +1183,7 @@ function RainLightningDetail({
           rainWindow={rainWindow}
           dots={dots}
           geoFilter={geoFilter}
+          available={available}
           radiusGeometry={radiusGeometry}
           onFocusLocation={onFocusLocation}
         />
