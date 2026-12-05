@@ -42,7 +42,8 @@ export function validateForecastAreasGeoJson(
         typeof name === "string" &&
         name.length > 0 &&
         (type === "Polygon" || type === "MultiPolygon") &&
-        Array.isArray(feature.geometry.coordinates)
+        Array.isArray(feature.geometry.coordinates) &&
+        feature.geometry.coordinates.length > 0
       );
     })
   );

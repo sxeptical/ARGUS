@@ -10,6 +10,7 @@ import {
   getForecastGeometrySnapshot,
   loadForecastAreaGeometry,
   retryForecastAreaGeometry,
+  validateForecastAreasGeoJson,
 } from "@/lib/data/forecast-areas-geometry";
 import {
   getParksSnapshot,
@@ -138,6 +139,34 @@ describe("park photos loader", () => {
 });
 
 describe("forecast geometry loader", () => {
+  test("rejects features with empty coordinates", () => {
+    const collection = (geometry: unknown) => ({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: { name: "Bedok" }, geometry }],
+    });
+    expect(validateForecastAreasGeoJson(collection({ type: "Polygon", coordinates: [] }))).toBe(
+      false,
+    );
+    expect(
+      validateForecastAreasGeoJson(collection({ type: "MultiPolygon", coordinates: [] })),
+    ).toBe(false);
+    expect(
+      validateForecastAreasGeoJson(
+        collection({
+          type: "Polygon",
+          coordinates: [
+            [
+              [103.9, 1.31],
+              [103.95, 1.31],
+              [103.95, 1.33],
+              [103.9, 1.31],
+            ],
+          ],
+        }),
+      ),
+    ).toBe(true);
+  });
+
   test("retries after failure and caches the geometry map", async () => {
     let calls = 0;
     globalThis.fetch = (async () => {
