@@ -7,6 +7,11 @@ import {
   retryAmenityIndexFailures,
   retryAmenityPlaces,
 } from "@/lib/amenity-data";
+import {
+  __swapAmenityIndexStoreForTests,
+  createAmenityIndexStore,
+  getAmenityIndexSnapshot,
+} from "@/lib/amenity-index";
 import * as detail from "@/lib/generated/amenity-index-full";
 import type { AmenityType } from "@/types";
 
@@ -138,5 +143,61 @@ describe("amenity layer recovery after the shared index fails", () => {
 
     expect(calls).toBe(1);
     expect(getAmenitySnapshot().statuses["community-club"]).toBe("ready");
+  });
+
+  // The tests above inject their own index loaders into loadAmenityPlaces /
+  // retryAmenityIndexFailures. This one instead swaps a flaky store into the
+  // real singleton bridge (lib/amenity-index's store) and calls the default
+  // retryAmenityIndexFailures() with no injected dependencies, the way the
+  // app's Retry button does. Amenity layer state is process-global and every
+  // layer is partitioned to one test file (see amenity-index-auto-recovery),
+  // so a fresh module instance (cache-busting query) gives this test isolated
+  // layer/bookkeeping state while still sharing the singleton amenity-index
+  // store bridge under test. The hotel layer is therefore fetched exactly
+  // once here regardless of what other tests in the file already loaded.
+  test("default retryAmenityIndexFailures() publishes a parked layer through the real store bridge", async () => {
+    const fresh = (await import(
+      `@/lib/amenity-data?bridge-recovery=${Date.now()}-${Math.random()}`
+    )) as typeof import("@/lib/amenity-data");
+
+    let indexCalls = 0;
+    __swapAmenityIndexStoreForTests(
+      createAmenityIndexStore(() => {
+        indexCalls += 1;
+        if (indexCalls === 1) return Promise.reject(new Error("index chunk failed"));
+        return Promise.resolve(detail);
+      }),
+    );
+    try {
+      mockFetch();
+      let fetches = 0;
+      const original = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        fetches += 1;
+        return original(input);
+      }) as typeof fetch;
+
+      await expect(fresh.loadAmenityPlaces("hotel")).rejects.toThrow(
+        "index chunk failed",
+      );
+      expect(fresh.getAmenitySnapshot().statuses.hotel).toBe("error");
+      expect(fresh.getAmenitySnapshot().errorCauses.hotel).toBe("index");
+      expect(fresh.getAmenityPlaces("hotel")).toBeNull();
+      expect(indexCalls).toBe(1);
+      expect(fetches).toBe(1);
+
+      await fresh.retryAmenityIndexFailures();
+
+      expect(indexCalls).toBe(2);
+      expect(getAmenityIndexSnapshot().status).toBe("ready");
+      expect(fresh.getAmenitySnapshot().statuses.hotel).toBe("ready");
+      expect(fresh.getAmenitySnapshot().errorCauses.hotel).toBeUndefined();
+      expect(fresh.getAmenityPlaces("hotel")).toHaveLength(468);
+      expect(fetches).toBe(1);
+    } finally {
+      __swapAmenityIndexStoreForTests(
+        createAmenityIndexStore(() => import("@/lib/generated/amenity-index-full")),
+      );
+    }
   });
 });
