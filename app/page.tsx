@@ -199,7 +199,10 @@ export default function Home() {
     () => buildSignalDigest({ trainAlerts, incidents: allIncidents, weather, weatherAlerts }),
     [trainAlerts, allIncidents, weather, weatherAlerts],
   );
-  const unknownIds = useMemo(() => unknownSignalIds(weatherAlerts), [weatherAlerts]);
+  const unknownIds = useMemo(
+    () => unknownSignalIds(weatherAlerts, weather),
+    [weatherAlerts, weather],
+  );
   const {
     alerts,
     dismissToast,
