@@ -413,7 +413,11 @@ const getBusRouterGeometryIndex = async (
       fetchBusRouterGeometryIndex,
       { signal, staleWhileRevalidateMs: 60_000 },
     );
-  } catch {
+  } catch (error) {
+    // A caller abort only cancels that caller's wait; the shared load is
+    // still running for others. Never negative-cache an abort, or every
+    // caller gets straight-line routes for the full negative TTL.
+    if (signal?.aborted) throw error;
     return cache.get(
       "busrouter-geometry-unavailable",
       BUSROUTER_GEOMETRY_NEGATIVE_TTL_MS,

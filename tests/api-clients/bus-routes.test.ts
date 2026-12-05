@@ -1,9 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   directionsLeavingStop,
+  getBusRoute,
   matchPatternsToDirections,
 } from "@/lib/api-clients/bus-routes";
 import type { BusRouteStop } from "@/types";
+import { rejection, withFetch } from "../helpers/upstream";
 
 function stops(longitude: number): BusRouteStop[] {
   return [
@@ -190,5 +192,135 @@ describe("matchPatternsToDirections", () => {
     ]).get(2);
 
     expect(fit?.path).toEqual([...eastbound].reverse());
+  });
+});
+
+describe("getBusRoute geometry loading", () => {
+  const originalKey = process.env.LTA_API_KEY;
+
+  beforeEach(() => {
+    process.env.LTA_API_KEY = "test-lta-key";
+  });
+
+  afterEach(() => {
+    if (originalKey === undefined) {
+      delete process.env.LTA_API_KEY;
+    } else {
+      process.env.LTA_API_KEY = originalKey;
+    }
+  });
+
+  // Encodes [[103.8, 1.3], [103.801, 1.3], [103.802, 1.301]].
+  const GEOMETRY_POLYLINE = "_||F_mpxR?gEgEgE";
+
+  const routeStops = [
+    {
+      BusStopCode: "83121",
+      RoadName: "TEST ROAD",
+      Description: "First",
+      Latitude: 1.3,
+      Longitude: 103.8,
+    },
+    {
+      BusStopCode: "83122",
+      RoadName: "TEST ROAD",
+      Description: "Second",
+      Latitude: 1.301,
+      Longitude: 103.802,
+    },
+  ];
+
+  const routeRows = [
+    { ServiceNo: "12", Direction: 1, StopSequence: 1, BusStopCode: "83121" },
+    { ServiceNo: "12", Direction: 1, StopSequence: 2, BusStopCode: "83122" },
+  ];
+
+  /** Stub where BusRouter geometry is gated (or failing) and LTA succeeds. */
+  const stubRouteFetch = (geometry: "gated" | "fail") => {
+    let geometryCalls = 0;
+    let releaseGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    let markStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const fetchImpl = async (input: string | URL | Request) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes("routes.min.json")) {
+        geometryCalls += 1;
+        markStarted();
+        if (geometry === "fail") {
+          return new Response("unavailable", { status: 500 });
+        }
+        return gate.then(() =>
+          Response.json({ "12": [GEOMETRY_POLYLINE] }),
+        );
+      }
+      if (url.includes("/BusRoutes")) return Response.json({ value: routeRows });
+      if (url.includes("/BusStops")) return Response.json({ value: routeStops });
+      return new Response("unexpected", { status: 500 });
+    };
+    return {
+      fetchImpl,
+      started,
+      release: () => releaseGate(),
+      geometryCalls: () => geometryCalls,
+    };
+  };
+
+  test("an aborted geometry load does not poison the next caller", async () => {
+    const stub = stubRouteFetch("gated");
+    const route = await withFetch(stub.fetchImpl, async () => {
+      const controller = new AbortController();
+      const aborted = getBusRoute("12", undefined, controller.signal);
+      await stub.started;
+      controller.abort();
+      const error = await rejection(aborted);
+      expect((error as { name?: unknown }).name).toBe("AbortError");
+
+      const pending = getBusRoute("12");
+      stub.release();
+      return pending;
+    });
+
+    expect(route.directions[0]?.path.length).toBeGreaterThan(0);
+    expect(stub.geometryCalls()).toBe(1);
+  });
+
+  test("a concurrent caller still gets real geometry when the first caller aborts", async () => {
+    const stub = stubRouteFetch("gated");
+    const [second, third] = await withFetch(stub.fetchImpl, async () => {
+      const controller = new AbortController();
+      const first = getBusRoute("12", undefined, controller.signal);
+      await stub.started;
+      const second = getBusRoute("12");
+      controller.abort();
+      await rejection(first);
+      stub.release();
+      const secondRoute = await second;
+      const thirdRoute = await getBusRoute("12");
+      return [secondRoute, thirdRoute] as const;
+    });
+
+    expect(second.directions[0]?.path.length).toBeGreaterThan(0);
+    expect(third.directions[0]?.path.length).toBeGreaterThan(0);
+    expect(stub.geometryCalls()).toBe(1);
+  });
+
+  test("a real geometry failure stays negative-cached without refetching", async () => {
+    const stub = stubRouteFetch("fail");
+    const [first, second] = await withFetch(stub.fetchImpl, async () => {
+      const firstRoute = await getBusRoute("12");
+      const callsAfterFirst = stub.geometryCalls();
+      const secondRoute = await getBusRoute("12");
+      return [firstRoute, secondRoute, callsAfterFirst] as const;
+    });
+
+    expect(first.directions[0]?.path).toEqual([]);
+    expect(second.directions[0]?.path).toEqual([]);
+    // Both geometry sources were tried once; the failure is then cached.
+    expect(stub.geometryCalls()).toBe(2);
   });
 });
