@@ -1,0 +1,2256 @@
+{
+  "sourceCommit": "6a91572",
+  "sourceFile": "public/parks-geometry.json",
+  "parks": {
+    "Admiralty Park": {
+      "label": "About 25 ha",
+      "areaHa": 24.6
+    },
+    "Aida Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Aljunied Park": {
+      "label": "About 1.9 ha",
+      "areaHa": 1.9
+    },
+    "Almond Crescent Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Ang Mo Kio Linear Park (Plot 2)": {
+      "label": "About 3.9 ha",
+      "areaHa": 3.9
+    },
+    "Ang Mo Kio Linear Park (Plot 3)": {
+      "label": "About 2.3 ha",
+      "areaHa": 2.3
+    },
+    "Ang Mo Kio Linear Park (Plot 4)": {
+      "label": "About 2.0 ha",
+      "areaHa": 2
+    },
+    "Ang Mo Kio Town Garden East": {
+      "label": "About 5.8 ha",
+      "areaHa": 5.8
+    },
+    "Ang Mo Kio Town Garden West": {
+      "label": "About 21 ha",
+      "areaHa": 21.1
+    },
+    "Ann Siang Hill Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Armenian Street (FCP)": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Aroozoo Avenue Playground": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Arthur Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Bangsawan Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Banyan Villas Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Bedok Reservoir Park": {
+      "label": "About 39 ha",
+      "areaHa": 39.2
+    },
+    "Bedok Ria Crescent Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Bedok Terrace Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Bedok Town Park": {
+      "label": "About 13 ha",
+      "areaHa": 13
+    },
+    "Begonia Road Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Beng Wan Road Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Berlayer Creek": {
+      "label": "About 3.9 ha",
+      "areaHa": 3.9
+    },
+    "Beting Bronok": {
+      "label": "About 6.1 ha",
+      "areaHa": 6.1
+    },
+    "Bidadari Park": {
+      "label": "About 7.3 ha",
+      "areaHa": 7.3
+    },
+    "Bidadari Park Hillock": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "Bidadari Park Memorial Garden": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Bidadari Park South": {
+      "label": "About 1.4 ha",
+      "areaHa": 1.4
+    },
+    "Binchang Rise Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Bishan-Ang Mo Kio Park (Pond Gardens)": {
+      "label": "About 28 ha",
+      "areaHa": 27.6
+    },
+    "Bishan-Ang Mo Kio Park (River Plains)": {
+      "label": "About 37 ha",
+      "areaHa": 36.6
+    },
+    "Bougainvillea Park": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Boundary Road Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Brook's Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Bukit Batok Nature Park": {
+      "label": "About 35 ha",
+      "areaHa": 35.2
+    },
+    "Bukit Batok Town Park": {
+      "label": "About 42 ha",
+      "areaHa": 41.6
+    },
+    "Bukit Canberra": {
+      "label": "About 4.8 ha",
+      "areaHa": 4.8
+    },
+    "Bukit Canberra (Sportsg)": {
+      "label": "About 7.0 ha",
+      "areaHa": 7
+    },
+    "Bukit Chermin Boardwalk": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Bukit Gombak Park": {
+      "label": "About 4.4 ha",
+      "areaHa": 4.4
+    },
+    "Bukit Timah Nature Reserve": {
+      "label": "About 162 ha",
+      "areaHa": 162.4
+    },
+    "Bulim Park (Phase 1)": {
+      "label": "About 2.1 ha",
+      "areaHa": 2.1
+    },
+    "Bunga Rampai Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Burgundy Crescent Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Butterfly Avenue Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Cactus Road Playground": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "Cambridge Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Camp Road Interim Park": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Canning Rise (FCP)": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Carmichael Road Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Carpmael Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Cashew Crescent Fc Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Cashew Link Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Cashew Road Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Cashew Road Playground": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "Central Catchment Nature Reserve": {
+      "label": "About 3,040 ha",
+      "areaHa": 3040.2
+    },
+    "Ceylon Road Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Changi Beach Park": {
+      "label": "About 32 ha",
+      "areaHa": 32
+    },
+    "Changi East Boardwalk (Changi Ferry Ter)": {
+      "label": "About 0.9 ha",
+      "areaHa": 0.9
+    },
+    "Changi Heights Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Changi Point Promenade": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Changi Point Waterfront Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Changi Pt Ferry Terminal": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Changi West Boardwalk (Changi BC)": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Chartwell Drive Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Chempaka Avenue Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Cheng Soon Garden Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Chestnut Close Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Chestnut Drive Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Chestnut Nature Park": {
+      "label": "About 81 ha",
+      "areaHa": 80.8
+    },
+    "Chiltern Drive Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Chinese Gardens": {
+      "label": "About 13 ha",
+      "areaHa": 13.3
+    },
+    "Choa Chu Kang Park": {
+      "label": "About 10 ha",
+      "areaHa": 10
+    },
+    "Choa Chu Kang Way Park (PD Worksite)": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Chu Yen Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Chuan Green Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Chuan Lane Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Chuan Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Chwee Chian Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "City Green": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Clementi Crescent Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Clementi Woods Park": {
+      "label": "About 11 ha",
+      "areaHa": 11.4
+    },
+    "Clover Crescent Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Clover Way Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Colchester Grove Interim Os": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Colchester Grove Os": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Coney Island Park": {
+      "label": "About 98 ha",
+      "areaHa": 98
+    },
+    "Connaught Drive": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Coronation Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Countryside Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Dairy Farm Nature Park": {
+      "label": "About 75 ha",
+      "areaHa": 74.7
+    },
+    "Dedap Place Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Dew Garden": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Dhoby Ghaut Green": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "Duchess Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Duxton Plain Park": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "East Coast Park Area A": {
+      "label": "About 14 ha",
+      "areaHa": 14.2
+    },
+    "East Coast Park Area A3": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "East Coast Park Area B": {
+      "label": "About 29 ha",
+      "areaHa": 28.6
+    },
+    "East Coast Park Area C": {
+      "label": "About 33 ha",
+      "areaHa": 32.7
+    },
+    "East Coast Park Area D": {
+      "label": "About 21 ha",
+      "areaHa": 21.2
+    },
+    "East Coast Park Area E": {
+      "label": "About 22 ha",
+      "areaHa": 22.1
+    },
+    "East Coast Park Area E1 Car Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "East Coast Park Area F": {
+      "label": "About 28 ha",
+      "areaHa": 27.9
+    },
+    "East Coast Park Area G": {
+      "label": "About 16 ha",
+      "areaHa": 16.1
+    },
+    "East Coast Park Area H": {
+      "label": "About 15 ha",
+      "areaHa": 15.1
+    },
+    "East Coast Terrace Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Eastwood Park Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Elias Terrace Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Elite Terrace Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Ellington Square Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Empress Place": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "Eng Kong Garden Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Eng Kong Place Fc": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Esplanade Park": {
+      "label": "About 2.9 ha",
+      "areaHa": 2.9
+    },
+    "Faber Heights Open Space": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Faber Heights Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Faber Hills Playground": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "Farquhar Garden (FCP)": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Fernvale Park": {
+      "label": "About 0.9 ha",
+      "areaHa": 0.9
+    },
+    "Florissa Park Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Fort Canning Park": {
+      "label": "About 19 ha",
+      "areaHa": 19.1
+    },
+    "Fudu Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Fulton Avenue Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Fuyong Interim Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Ganges Avenue Os": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Garden View Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Gelenggang Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Gentle Drive Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Geylang East Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Golden Rise Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Goldhill Avenue Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Goodlink Park Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Green Lane Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Greenfield Drive Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Greenleaf View Park Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Greenridge Crescent Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Greenway South": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "Greenwood Crescent Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Grove Lane Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Guillemard Road Os": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Haig Walk (Geylang Road-Dunman Road)": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Haig Walk Extension": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Hampstead Wetlands Park": {
+      "label": "About 3.3 ha",
+      "areaHa": 3.3
+    },
+    "Handy Road Os": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Harvey Crescent Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Haus Linear Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Hazel Park Os": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "HDB - Compassvale Ln (BLK 205B)": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Henry Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Highgate Walk Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Hillview Crescent Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Hindhede Nature Park": {
+      "label": "About 10 ha",
+      "areaHa": 10
+    },
+    "Holland Green Linear Park": {
+      "label": "About 3.1 ha",
+      "areaHa": 3.1
+    },
+    "Holland Green Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Holland Grove View Fc": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Holland Grove View Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Holland Village Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Hong Lim Park": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "Hooper Road Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Hoover Park (Lor Pisang Hijau Playground)": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Hortpark": {
+      "label": "About 9.8 ha",
+      "areaHa": 9.8
+    },
+    "How Sun Linear Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Hua Guan Crescent Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Interim Park at Terang Bulan Avenue": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Irau Drive Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Island Gardens Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Istana Park": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Jalan Angin Laut Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Awang Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Buloh Perindu Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Chempaka Kuning Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Jalan Daud Interim Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Jalan Daud Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Dermawan Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Jalan Eunos Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Geneng Interim Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Jalan Ishak Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Ismail Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Kayu Interim Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Jalan Kayu Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Jalan Kebaya Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Kelichap Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Limau Kasturi Os": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Limau Kasturi Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Limau Manis Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Mas Kuning Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Jalan Mas Puteh Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Naung Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Jalan Pari Burong Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Jalan Pari Dedap Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Jalan Pelatok Os": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Jalan Pelatok Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Jalan Pintau Playground": {
+      "label": "About 0.9 ha",
+      "areaHa": 0.9
+    },
+    "Jalan Rasok Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Jalan Remaja Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Riang Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Jalan Selaseh Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Jalan Sembilang Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Senang Linear Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Jalan Senang Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Jalan Sendudok Park": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Jalan Singa Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jalan Tekukor Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Jalan Yasin Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jambol Place Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Janggus Garden": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Japanese Gardens": {
+      "label": "About 13 ha",
+      "areaHa": 12.7
+    },
+    "JLG: Lakeside Garden": {
+      "label": "About 60 ha",
+      "areaHa": 59.7
+    },
+    "Joo Chiat Terrace Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Jubilee Park (FCP)": {
+      "label": "About 2.1 ha",
+      "areaHa": 2.1
+    },
+    "Jupiter Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Jurong Central Park": {
+      "label": "About 8.2 ha",
+      "areaHa": 8.2
+    },
+    "Kallang Linear Park": {
+      "label": "About 1.7 ha",
+      "areaHa": 1.7
+    },
+    "Kallang Riverside Park": {
+      "label": "About 2.8 ha",
+      "areaHa": 2.8
+    },
+    "Kampong Glam Park": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Kandis Garden": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Katong Park": {
+      "label": "About 3.8 ha",
+      "areaHa": 3.8
+    },
+    "Kemuning Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Kent Ridge Park": {
+      "label": "About 48 ha",
+      "areaHa": 47.5
+    },
+    "Kew Avenue Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Kew Crescent Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Kew Drive Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Kheam Hock Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Kim Pong Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Kim Seng Park": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "King's Dock Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "King's Drive Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "King's Road Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Koon Seng Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Kranji Coastal Nature Park": {
+      "label": "About 35 ha",
+      "areaHa": 34.6
+    },
+    "Kranji Marshes": {
+      "label": "About 57 ha",
+      "areaHa": 56.7
+    },
+    "Kranji Reservoir Park A": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Kranji Reservoir Park B": {
+      "label": "About 4.0 ha",
+      "areaHa": 4
+    },
+    "Labrador Nature Park": {
+      "label": "About 14 ha",
+      "areaHa": 13.5
+    },
+    "Labrador Nature Reserve": {
+      "label": "About 10 ha",
+      "areaHa": 10
+    },
+    "Labrador Villa Park": {
+      "label": "About 1.2 ha",
+      "areaHa": 1.2
+    },
+    "Lakeside Grove Fitness Corner": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Lakeside Grove Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Leban Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Legundi Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Lengkong Enam Park": {
+      "label": "About 1.7 ha",
+      "areaHa": 1.7
+    },
+    "Lentor Green Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lentor Grove Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lentor Road Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Lentor Street Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lentor Vale Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Lentor Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lilac Drive Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Limau Garden Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Limau Villas Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lorong 40 Geylang Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Lorong Kemunchup Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lorong Marican Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Lorong Marzuki Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Lorong Melayu Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lorong Ong Lye Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Lorong Sarina Interim Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Lorong Tanggam Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Lower Peirce Reservoir Park": {
+      "label": "About 10 ha",
+      "areaHa": 10.1
+    },
+    "Lower Seletar Reservoir Park": {
+      "label": "About 5.6 ha",
+      "areaHa": 5.6
+    },
+    "Loyang View Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Lucky Gardens Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Luxus Hills Park": {
+      "label": "About 2.1 ha",
+      "areaHa": 2.1
+    },
+    "Macpherson Linear Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Macritchie Reservoir Park": {
+      "label": "About 17 ha",
+      "areaHa": 17.3
+    },
+    "Malcolm Park": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "Maple Lane Park": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Mar Thoma Road Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Mariam Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Mariam Way Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Marine Parade Road Park": {
+      "label": "About 1.7 ha",
+      "areaHa": 1.7
+    },
+    "Market Street Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Marsiling Park": {
+      "label": "About 10 ha",
+      "areaHa": 10
+    },
+    "Mayfair Park": {
+      "label": "About 1.2 ha",
+      "areaHa": 1.2
+    },
+    "Mayflower Crescent Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Mei Hwan Crescent Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Mei Hwan Drive Playground": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Meng Suan Interim Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Mera Terrace Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Meragi Road Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Meyer Road Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Mimosa Road Playground": {
+      "label": "About 1.5 ha",
+      "areaHa": 1.5
+    },
+    "Mimosa Terrace Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Mimosa Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Mount Emily Park": {
+      "label": "About 2.6 ha",
+      "areaHa": 2.6
+    },
+    "Mount Faber Park": {
+      "label": "About 55 ha",
+      "areaHa": 54.7
+    },
+    "Mount Sinai Plain Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Mt Batten Road/Old Airport Road Os": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Mugliston Park Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Namly Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Native Plant Centre": {
+      "label": "About 2.0 ha",
+      "areaHa": 2
+    },
+    "Neram Crescent Playground": {
+      "label": "About 1.2 ha",
+      "areaHa": 1.2
+    },
+    "Nim Crescent Os": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Nim Meadow Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "North Bridge Garden": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Novena Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Novena Rise Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Oasis@Mulberry Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Old Upper Aljunied Road": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "Onan Road Green Space": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "One-North Park": {
+      "label": "About 9.0 ha",
+      "areaHa": 9
+    },
+    "Opera Estate Football Field": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Orchard Fountain Corner": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Orchid Village Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Pandan Reservoir Fitness Corner": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Park at Sembawang Alley": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Park Villas Terrace Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Parliament Promenade": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Parry Avenue Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Parry Road Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Pasir Panjang Nursery": {
+      "label": "About 13 ha",
+      "areaHa": 13.3
+    },
+    "Pasir Panjang Park": {
+      "label": "About 5.9 ha",
+      "areaHa": 5.9
+    },
+    "Pasir Ris Park": {
+      "label": "About 70 ha",
+      "areaHa": 70.4
+    },
+    "Pasir Ris Town Park": {
+      "label": "About 13 ha",
+      "areaHa": 12.5
+    },
+    "Pavilion Park Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Pavilion Playground Ii": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Paya Lebar Crescent Os": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Paya Lebar Road Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Pearl's Hill City Park": {
+      "label": "About 8.5 ha",
+      "areaHa": 8.5
+    },
+    "Pebble Garden": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Pek Kio Park": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Pemimpin Place Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Penang Road Os": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Pesari Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Phoenix Park": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Platina Road Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Poh Huat Road Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Pulau Sekudu": {
+      "label": "About 3.3 ha",
+      "areaHa": 3.3
+    },
+    "Pulau Ubin and Chek Jawa": {
+      "label": "About 1,002 ha",
+      "areaHa": 1002.3
+    },
+    "Pulau Unum": {
+      "label": "About 1.6 ha",
+      "areaHa": 1.6
+    },
+    "Punggol Heritage Trail Phase 1": {
+      "label": "About 3.0 ha",
+      "areaHa": 3
+    },
+    "Punggol Heritage Trail Phase 2 (Interim Boundary)": {
+      "label": "About 2.4 ha",
+      "areaHa": 2.4
+    },
+    "Punggol Park": {
+      "label": "About 16 ha",
+      "areaHa": 15.6
+    },
+    "Punggol Waterway Park": {
+      "label": "About 14 ha",
+      "areaHa": 13.5
+    },
+    "Raffles Place Park": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Rail Corridor": {
+      "label": "About 75 ha",
+      "areaHa": 75.3
+    },
+    "Railway Corridor Rifle Range Connector": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Realty Park": {
+      "label": "About 0.9 ha",
+      "areaHa": 0.9
+    },
+    "Richards Avenue Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Rifle Range Nature Park": {
+      "label": "About 67 ha",
+      "areaHa": 66.5
+    },
+    "Rowell Road Os": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Saraca Road Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Savoy Park Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "SBG Lc Arbo/Prc/Pru": {
+      "label": "About 1.3 ha",
+      "areaHa": 1.3
+    },
+    "SBG Lc Zone 1 (TNC)": {
+      "label": "About 41 ha",
+      "areaHa": 41
+    },
+    "SBG Lc Zone 2 (CC/BTC)": {
+      "label": "About 30 ha",
+      "areaHa": 29.9
+    },
+    "SBG Lc Zone 3 (Nog/PV)": {
+      "label": "About 11 ha",
+      "areaHa": 10.5
+    },
+    "Sea Breeze Avenue Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Sea Breeze Garden Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Seletar Terrace Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sembawang Hot Spring Park": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Sembawang Park": {
+      "label": "About 14 ha",
+      "areaHa": 13.5
+    },
+    "Sengkang Riverside Park": {
+      "label": "About 21 ha",
+      "areaHa": 21.2
+    },
+    "Sennett Avenue Linear Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sennett Avenue Os": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Sennett Avenue Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Serenade Walk Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sg Api Api Park": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Shangri-La Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Shelford Road Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Sian Tuan Interim Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Siang Kuang Avenue Interim Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Siglap Linear Park (Jalan B'Wan-Upper Ec Road)": {
+      "label": "About 1.1 ha",
+      "areaHa": 1.1
+    },
+    "Siglap Linear Park (Upper Ec Road-M Parade)": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Silat Avenue Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Sisters' Island Marine Park": {
+      "label": "About 46 ha",
+      "areaHa": 46
+    },
+    "Sixth Avenue Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Somme Road Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Soo Chow Walk Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Springleaf Avenue Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Springleaf Garden Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Springleaf Nature Park": {
+      "label": "About 18 ha",
+      "areaHa": 18.4
+    },
+    "Springside Park": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "St Anne's Wood Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "St Michael's Fc": {
+      "label": null,
+      "areaHa": 0
+    },
+    "St Michael's Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "St. Nicholas View Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Stratton Walk Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Sun Plaza Park": {
+      "label": "About 9.8 ha",
+      "areaHa": 9.8
+    },
+    "Sunbird Circle Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Sungei Buloh Southern Extension": {
+      "label": "About 22 ha",
+      "areaHa": 22.1
+    },
+    "Sungei Buloh Wetland Reserve": {
+      "label": "About 131 ha",
+      "areaHa": 131.3
+    },
+    "Sunrise Close Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Sunrise Drive Playground I": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sunrise Drive Playground Ii": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Sunrise Place Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sunrise Terrace Os": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sunrise Way Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Sunset Heights Os": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Sunset Way Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Sunset Way Playground": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "Surin Avenue Neighbourhood Park": {
+      "label": "About 2.0 ha",
+      "areaHa": 2
+    },
+    "Tai Hwan Terrace Playground": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "Tai Keng Gardens Playground": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Tai Keng Place Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Taman Damai Interim Park": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Taman Jurong Oasis Interim Park": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Taman Kembangan Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Taman Mas Merah Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Taman Permata Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Tamarind Road Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Tampines Boulevard Park": {
+      "label": "About 10 ha",
+      "areaHa": 10.1
+    },
+    "Tampines Eco Green Park": {
+      "label": "About 36 ha",
+      "areaHa": 36.3
+    },
+    "Tanah Merah Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Tanah Puteh Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Tanjong Katong Road South Playground": {
+      "label": "About 0.4 ha",
+      "areaHa": 0.4
+    },
+    "Tanjong Pagar Park": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Tavistock Avenue Park": {
+      "label": "About 1.5 ha",
+      "areaHa": 1.5
+    },
+    "Teacher's Estate Park": {
+      "label": "About 7.0 ha",
+      "areaHa": 7
+    },
+    "Teacher`S Estate Playground": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Telok Ayer Green": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Telok Ayer Park": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Telok Blangah Hill Park": {
+      "label": "About 36 ha",
+      "areaHa": 35.7
+    },
+    "Telok Kurau Lorong N Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Telok Kurau Park": {
+      "label": "About 1.9 ha",
+      "areaHa": 1.9
+    },
+    "Tengah Linear Woods": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "The Foothills Fort Canning Park": {
+      "label": "About 1.2 ha",
+      "areaHa": 1.2
+    },
+    "The Inglewood Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Thomson Green Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Thomson Nature Park": {
+      "label": "About 51 ha",
+      "areaHa": 51.3
+    },
+    "Thomson Park": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Thomson Road Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Thomson Walk Playground": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Thong Soon Green Playground": {
+      "label": "About 0.7 ha",
+      "areaHa": 0.7
+    },
+    "Thrift Drive Os": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Tiong Bahru Park": {
+      "label": "About 3.3 ha",
+      "areaHa": 3.3
+    },
+    "Toa Payoh Town Park": {
+      "label": "About 4.6 ha",
+      "areaHa": 4.6
+    },
+    "Toh Close Interim Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Tras Link Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Turnhouse Park": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "University Road Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Upper Paya Lebar Interim Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Upper Peirce Reservoir Park": {
+      "label": "About 6.8 ha",
+      "areaHa": 6.8
+    },
+    "Upper Seletar Reservoir Park": {
+      "label": "About 14 ha",
+      "areaHa": 13.5
+    },
+    "Upper Serangoon Park": {
+      "label": null,
+      "areaHa": 0
+    },
+    "Venus Green": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Victoria Park Playground": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Villa Verde Park": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Villa Verde Park Extension": {
+      "label": "About 1.2 ha",
+      "areaHa": 1.2
+    },
+    "War Memorial Park": {
+      "label": "About 1.7 ha",
+      "areaHa": 1.7
+    },
+    "Waringin Park Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Waterboat House Garden": {
+      "label": "About 0.1 ha",
+      "areaHa": 0.1
+    },
+    "Watten Heights Playground": {
+      "label": "About 0.9 ha",
+      "areaHa": 0.9
+    },
+    "West Coast Green Playground": {
+      "label": "About 1.0 ha",
+      "areaHa": 1
+    },
+    "West Coast Park": {
+      "label": "About 50 ha",
+      "areaHa": 49.9
+    },
+    "West Coast Place Playground": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Westville Playground": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Westwood Family Park": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Westwood Park Playground": {
+      "label": "About 0.3 ha",
+      "areaHa": 0.3
+    },
+    "Wilkinson Interim Park": {
+      "label": "About 0.8 ha",
+      "areaHa": 0.8
+    },
+    "Windsor Nature Park": {
+      "label": "About 60 ha",
+      "areaHa": 60.1
+    },
+    "Woodlands Healing Garden": {
+      "label": "About 1.5 ha",
+      "areaHa": 1.5
+    },
+    "Woodlands Town Park East": {
+      "label": "About 6.1 ha",
+      "areaHa": 6.1
+    },
+    "Woodlands Waterfront Park": {
+      "label": "About 11 ha",
+      "areaHa": 11
+    },
+    "Yarrow Park": {
+      "label": "About 0.2 ha",
+      "areaHa": 0.2
+    },
+    "Yio Chu Kang Gardens Playground": {
+      "label": "About 0.5 ha",
+      "areaHa": 0.5
+    },
+    "Yishun Neighbourhood Park": {
+      "label": "About 8.1 ha",
+      "areaHa": 8.1
+    },
+    "Yishun Park": {
+      "label": "About 14 ha",
+      "areaHa": 13.8
+    },
+    "Yishun Pond Park": {
+      "label": "About 2.4 ha",
+      "areaHa": 2.4
+    },
+    "Youth Olympic Park": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Yunnan Park": {
+      "label": "About 0.6 ha",
+      "areaHa": 0.6
+    },
+    "Zhenghua Nature Park": {
+      "label": "About 16 ha",
+      "areaHa": 16.1
+    }
+  },
+  "radiusCounts": [
+    {
+      "center": [
+        103.82,
+        1.357
+      ],
+      "radiusM": 500,
+      "count": 2
+    },
+    {
+      "center": [
+        103.82,
+        1.357
+      ],
+      "radiusM": 1000,
+      "count": 4
+    },
+    {
+      "center": [
+        103.82,
+        1.357
+      ],
+      "radiusM": 2000,
+      "count": 16
+    },
+    {
+      "center": [
+        103.82,
+        1.357
+      ],
+      "radiusM": 5000,
+      "count": 96
+    },
+    {
+      "center": [
+        103.82,
+        1.357
+      ],
+      "radiusM": 10000,
+      "count": 324
+    },
+    {
+      "center": [
+        103.9,
+        1.35
+      ],
+      "radiusM": 500,
+      "count": 0
+    },
+    {
+      "center": [
+        103.9,
+        1.35
+      ],
+      "radiusM": 1000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.9,
+        1.35
+      ],
+      "radiusM": 2000,
+      "count": 7
+    },
+    {
+      "center": [
+        103.9,
+        1.35
+      ],
+      "radiusM": 5000,
+      "count": 108
+    },
+    {
+      "center": [
+        103.9,
+        1.35
+      ],
+      "radiusM": 10000,
+      "count": 297
+    },
+    {
+      "center": [
+        103.7,
+        1.33
+      ],
+      "radiusM": 500,
+      "count": 0
+    },
+    {
+      "center": [
+        103.7,
+        1.33
+      ],
+      "radiusM": 1000,
+      "count": 1
+    },
+    {
+      "center": [
+        103.7,
+        1.33
+      ],
+      "radiusM": 2000,
+      "count": 2
+    },
+    {
+      "center": [
+        103.7,
+        1.33
+      ],
+      "radiusM": 5000,
+      "count": 14
+    },
+    {
+      "center": [
+        103.7,
+        1.33
+      ],
+      "radiusM": 10000,
+      "count": 86
+    },
+    {
+      "center": [
+        103.82,
+        1.44
+      ],
+      "radiusM": 500,
+      "count": 1
+    },
+    {
+      "center": [
+        103.82,
+        1.44
+      ],
+      "radiusM": 1000,
+      "count": 7
+    },
+    {
+      "center": [
+        103.82,
+        1.44
+      ],
+      "radiusM": 2000,
+      "count": 11
+    },
+    {
+      "center": [
+        103.82,
+        1.44
+      ],
+      "radiusM": 5000,
+      "count": 31
+    },
+    {
+      "center": [
+        103.82,
+        1.44
+      ],
+      "radiusM": 10000,
+      "count": 132
+    },
+    {
+      "center": [
+        103.68,
+        1.42
+      ],
+      "radiusM": 500,
+      "count": 0
+    },
+    {
+      "center": [
+        103.68,
+        1.42
+      ],
+      "radiusM": 1000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.68,
+        1.42
+      ],
+      "radiusM": 2000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.68,
+        1.42
+      ],
+      "radiusM": 5000,
+      "count": 3
+    },
+    {
+      "center": [
+        103.68,
+        1.42
+      ],
+      "radiusM": 10000,
+      "count": 27
+    },
+    {
+      "center": [
+        103.63,
+        1.36
+      ],
+      "radiusM": 500,
+      "count": 0
+    },
+    {
+      "center": [
+        103.63,
+        1.36
+      ],
+      "radiusM": 1000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.63,
+        1.36
+      ],
+      "radiusM": 2000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.63,
+        1.36
+      ],
+      "radiusM": 5000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.63,
+        1.36
+      ],
+      "radiusM": 10000,
+      "count": 7
+    },
+    {
+      "center": [
+        103.99,
+        1.42
+      ],
+      "radiusM": 500,
+      "count": 1
+    },
+    {
+      "center": [
+        103.99,
+        1.42
+      ],
+      "radiusM": 1000,
+      "count": 1
+    },
+    {
+      "center": [
+        103.99,
+        1.42
+      ],
+      "radiusM": 2000,
+      "count": 2
+    },
+    {
+      "center": [
+        103.99,
+        1.42
+      ],
+      "radiusM": 5000,
+      "count": 9
+    },
+    {
+      "center": [
+        103.99,
+        1.42
+      ],
+      "radiusM": 10000,
+      "count": 35
+    },
+    {
+      "center": [
+        103.99,
+        1.3
+      ],
+      "radiusM": 500,
+      "count": 0
+    },
+    {
+      "center": [
+        103.99,
+        1.3
+      ],
+      "radiusM": 1000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.99,
+        1.3
+      ],
+      "radiusM": 2000,
+      "count": 0
+    },
+    {
+      "center": [
+        103.99,
+        1.3
+      ],
+      "radiusM": 5000,
+      "count": 7
+    },
+    {
+      "center": [
+        103.99,
+        1.3
+      ],
+      "radiusM": 10000,
+      "count": 91
+    },
+    {
+      "center": [
+        103.85,
+        1.28
+      ],
+      "radiusM": 500,
+      "count": 6
+    },
+    {
+      "center": [
+        103.85,
+        1.28
+      ],
+      "radiusM": 1000,
+      "count": 14
+    },
+    {
+      "center": [
+        103.85,
+        1.28
+      ],
+      "radiusM": 2000,
+      "count": 23
+    },
+    {
+      "center": [
+        103.85,
+        1.28
+      ],
+      "radiusM": 5000,
+      "count": 63
+    },
+    {
+      "center": [
+        103.85,
+        1.28
+      ],
+      "radiusM": 10000,
+      "count": 230
+    },
+    {
+      "center": [
+        103.81,
+        1.39
+      ],
+      "radiusM": 500,
+      "count": 1
+    },
+    {
+      "center": [
+        103.81,
+        1.39
+      ],
+      "radiusM": 1000,
+      "count": 2
+    },
+    {
+      "center": [
+        103.81,
+        1.39
+      ],
+      "radiusM": 2000,
+      "count": 9
+    },
+    {
+      "center": [
+        103.81,
+        1.39
+      ],
+      "radiusM": 5000,
+      "count": 61
+    },
+    {
+      "center": [
+        103.81,
+        1.39
+      ],
+      "radiusM": 10000,
+      "count": 263
+    }
+  ]
+}

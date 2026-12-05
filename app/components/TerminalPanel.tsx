@@ -55,6 +55,7 @@ export default function TerminalPanel({
           {feedStatus && feedStatus !== "ok" && (
             <p role="status" className="text-[11px] text-muted">
               {feedStatus === "loading" ? "Loading feed…" :
+                feedStatus === "partial" ? "Some readings are unavailable. Retrying shortly." :
                 feedStatus === "stale" ? "Refresh failed. Showing the last available data." :
                 "Feed unavailable. Retrying on refresh."}
             </p>

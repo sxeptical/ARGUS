@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import useSWR from "swr";
 import { apiFetch } from "@/lib/api-fetch";
+import { weatherRefreshInterval } from "@/lib/weather-poll";
 import { FLIGHTS_ENABLED } from "@/lib/features";
 import type {
   BusStop,
@@ -22,7 +24,7 @@ import type {
   WindStation,
 } from "@/types";
 
-export type SourceStatus = "loading" | "ok" | "stale" | "error";
+export type SourceStatus = "loading" | "ok" | "partial" | "stale" | "error";
 
 type SourceState = {
   readonly key: string;
@@ -172,29 +174,53 @@ const DEFAULT_WEATHER: WeatherData = {
   lastUpdated: new Date().toISOString(),
 };
 
-function useSource<T>(source: SourceDefinition | null, refreshWhenHidden = false) {
-  return useSWR<T, Error>(source?.url ?? null, apiFetch<T>, {
-    refreshInterval: source?.refreshMs ?? 0,
+export function sourceSwrOptions<T>(
+  source: SourceDefinition | null,
+  refreshWhenHidden = false,
+  refreshInterval?: number,
+  onSuccess?: (data: T) => void,
+) {
+  return {
+    refreshInterval: refreshInterval ?? source?.refreshMs ?? 0,
     refreshWhenHidden,
     revalidateOnFocus: true,
     // Failed feeds retry independently with backoff.
     dedupingInterval: 5_000,
     errorRetryCount: 3,
     errorRetryInterval: 5_000,
-  });
+    // SWR merges options by plain spread, so an explicit undefined here
+    // would replace its default no-op and throw after every fetch.
+    ...(onSuccess ? { onSuccess } : {}),
+  };
 }
 
-function toSourceState(
+function useSource<T>(
+  source: SourceDefinition | null,
+  refreshWhenHidden = false,
+  refreshInterval?: number,
+  onSuccess?: (data: T) => void,
+) {
+  return useSWR<T, Error>(
+    source?.url ?? null,
+    apiFetch<T>,
+    sourceSwrOptions(source, refreshWhenHidden, refreshInterval, onSuccess),
+  );
+}
+
+export function toSourceState(
   source: SourceDefinition,
   result: {
     readonly data: unknown;
     readonly error: Error | undefined;
   },
+  partial = false,
 ): SourceState {
   const hasData = result.data !== undefined;
-  const status = result.error
+  const status: SourceStatus = result.error
     ? (hasData ? "stale" : "error")
-    : (hasData ? "ok" : "loading");
+    : hasData
+      ? (partial ? "partial" : "ok")
+      : "loading";
   return { key: source.key, label: source.label, status };
 }
 
@@ -221,7 +247,15 @@ export function useDashboardSources(
   const cameras = useSource<TrafficCamera[]>(CAMERAS);
   const incidents = useSource<TrafficIncident[]>(INCIDENTS, pollSignalsWhenHidden);
   const travelTimes = useSource<ExpresswayTravelTimeSegment[]>(TRAVEL_TIMES);
-  const weather = useSource<WeatherData>(WEATHER, pollSignalsWhenHidden);
+  const [weatherPartial, setWeatherPartial] = useState(false);
+  const weather = useSource<WeatherData>(
+    WEATHER,
+    pollSignalsWhenHidden,
+    // The server retries a partial snapshot after 30 s; match that cadence
+    // while any reading is missing instead of waiting a full five minutes.
+    weatherRefreshInterval(weatherPartial, WEATHER.refreshMs),
+    (data) => setWeatherPartial(Boolean(data.missingFeeds?.length)),
+  );
   const weatherAlerts = useSource<WeatherAlerts>(WEATHER_ALERTS, pollSignalsWhenHidden);
   const news = useSource<NewsItem[]>(NEWS);
   const flights = useSource<FlightState[]>(FLIGHTS_ENABLED ? FLIGHTS : null);
@@ -253,7 +287,11 @@ export function useDashboardSources(
     cameras: toSourceState(CAMERAS, cameras),
     incidents: toSourceState(INCIDENTS, incidents),
     travelTimes: toSourceState(TRAVEL_TIMES, travelTimes),
-    weather: toSourceState(WEATHER, weather),
+    weather: toSourceState(
+      WEATHER,
+      weather,
+      Boolean(weather.data?.missingFeeds?.length),
+    ),
     weatherAlerts: toSourceState(WEATHER_ALERTS, weatherAlerts),
     news: toSourceState(NEWS, news),
     trainAlerts: toSourceState(TRAIN_ALERTS, trainAlerts),
@@ -299,7 +337,7 @@ export function useDashboardSources(
     feeds,
     activeSources,
     onlineSourceCount: activeSources.filter(
-      (source) => source.status === "ok",
+      (source) => source.status === "ok" || source.status === "partial",
     ).length,
     error:
       failedSources.length > 0

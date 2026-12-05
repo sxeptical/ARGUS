@@ -31,7 +31,7 @@ https://www.argusint.live
 - NEA/data.gov.sg: weather, PSI, air temperature, lightning and heavy-rain alerts (with in-app and background-browser notifications).
 - Aviationstack flights with OpenSky fallback; merged Singapore news RSS.
 - Intelligence panel digesting disrupted rail, storms, road incidents, and unhealthy PSI.
-- Amenity layers (hawkers, malls, gyms, community clubs, pharmacies, hotels, heritage, healthcare, libraries, supermarkets, schools, park photos) as static bundles in `public/*.json`, rebuilt with `bun scripts/fetch-*.mjs`. See each script for source attribution and licences.
+- Amenity layers (hawkers, malls, gyms, community clubs, pharmacies, hotels, heritage, healthcare, libraries, supermarkets, schools, park photos) as static bundles in `public/*.json`, rebuilt with the `scripts/fetch-*` scripts. See each script for source attribution and licences. After changing any runtime data bundle, run `bun run data:index` to regenerate the amenity/park indexes and the content hashes used in the fetch URLs, then rebuild. (The fetch scripts do not do this automatically.)
 
 ## Quick Start
 
@@ -63,8 +63,10 @@ Weather and news use public endpoints and need no keys.
 
 ```bash
 bun run dev       # Local development
+bun run build     # Production build
 bun run test      # Unit and regression tests
-bun run verify    # Typecheck, lint, test, and production build
+bun run data:index # Regenerate data indexes + content hashes after a data change
+bun run verify    # Typecheck, lint, production build, then tests (incl. size guard)
 ```
 
 ## Deploying to Vercel

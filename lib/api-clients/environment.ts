@@ -34,11 +34,10 @@ export const getHeatStress = (signal?: AbortSignal): Promise<HeatStressStation[]
         { Accept: "application/json" },
         DataGovWbgtResponseSchema,
         DEFAULT_TIMEOUT_MS,
-        signal,
       );
       return normalizeHeatStress(response);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 export const getWindStations = (signal?: AbortSignal): Promise<WindStation[]> =>
@@ -53,7 +52,6 @@ export const getWindStations = (signal?: AbortSignal): Promise<WindStation[]> =>
           { Accept: "application/json" },
           DataGovWindResponseSchema,
           DEFAULT_TIMEOUT_MS,
-          signal,
         ),
         httpGetJson(
           "data.gov.sg",
@@ -61,12 +59,11 @@ export const getWindStations = (signal?: AbortSignal): Promise<WindStation[]> =>
           { Accept: "application/json" },
           DataGovWindResponseSchema,
           DEFAULT_TIMEOUT_MS,
-          signal,
         ),
       ]);
       return normalizeWindStations(speed, direction);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
 
 export const getTaxiAvailability = (signal?: AbortSignal): Promise<TaxiAvailability> =>
@@ -80,9 +77,8 @@ export const getTaxiAvailability = (signal?: AbortSignal): Promise<TaxiAvailabil
         { Accept: "application/json" },
         DataGovTaxiAvailabilityResponseSchema,
         DEFAULT_TIMEOUT_MS,
-        signal,
       );
       return normalizeTaxiAvailability(response);
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );

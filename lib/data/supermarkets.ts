@@ -1,4 +1,3 @@
-import supermarketsData from "@/public/supermarkets.json";
 import {
   isAddressedPlace,
   isNullableHttpUrl,
@@ -22,6 +21,3 @@ export function validateSupermarketsBundle(value: unknown): value is Supermarket
 }
 
 // Built by scripts/fetch-supermarkets.mjs; see that script for sources/licences.
-if (!validateSupermarketsBundle(supermarketsData))
-  throw new Error("Invalid supermarkets bundle");
-export const SUPERMARKETS = supermarketsData as Supermarket[];

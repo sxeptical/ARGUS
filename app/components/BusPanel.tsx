@@ -8,6 +8,7 @@ import {
   type BusRouteUiState,
 } from "@/app/hooks/use-bus-route";
 import { apiFetch } from "@/lib/api-fetch";
+import { busHistoryKey, normalizeBusHistoryKeys, sameServiceNo } from "@/lib/bus-service";
 import { googleMapsUrl } from "@/lib/maps-links";
 import {
   mergePointStores,
@@ -49,7 +50,7 @@ const BUS_ARRIVAL_REFRESH_MS = 15 * 1000;
 const EMPTY_BUS_ARRIVALS: BusArrival[] = [];
 
 function getArrivalHistoryKey(stopCode: string, serviceNo: string): string {
-  return `${stopCode}:${serviceNo}`;
+  return busHistoryKey(stopCode, serviceNo);
 }
 
 function isBusArrivalHistoryPoint(
@@ -177,9 +178,11 @@ export default function BusPanel({
       }
 
       // Preserve history recorded before storage hydration completes.
-      const persisted = readPointStore(
-        BUS_ARRIVAL_HISTORY_STORAGE_KEY,
-        isBusArrivalHistoryPoint,
+      const persisted = normalizeBusHistoryKeys(
+        readPointStore(
+          BUS_ARRIVAL_HISTORY_STORAGE_KEY,
+          isBusArrivalHistoryPoint,
+        ),
       );
       const next = appendBusArrivalHistory(
         mergePointStores(persisted, previous),
@@ -217,9 +220,11 @@ export default function BusPanel({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const persisted = readPointStore(
-        BUS_ARRIVAL_HISTORY_STORAGE_KEY,
-        isBusArrivalHistoryPoint,
+      const persisted = normalizeBusHistoryKeys(
+        readPointStore(
+          BUS_ARRIVAL_HISTORY_STORAGE_KEY,
+          isBusArrivalHistoryPoint,
+        ),
       );
       const merged = mergePointStores(persisted, arrivalHistoryRef.current);
       if (merged === arrivalHistoryRef.current) return;
@@ -336,7 +341,7 @@ export default function BusPanel({
 
           {visibleArrivals.map((service) => {
             const isRouteActive =
-              routeState.serviceNo === service.ServiceNo &&
+              sameServiceNo(routeState.serviceNo, service.ServiceNo) &&
               routeState.status !== "idle";
             return (
               <ServiceRow
@@ -380,7 +385,7 @@ export default function BusPanel({
                 }
                 onToggleRoute={() => {
                   if (
-                    routeState.serviceNo === service.ServiceNo &&
+                    sameServiceNo(routeState.serviceNo, service.ServiceNo) &&
                     routeState.status !== "idle"
                   ) {
                     onClearRoute?.();

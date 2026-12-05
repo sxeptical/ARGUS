@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR from "swr";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
+import { useParkPhotos } from "@/app/hooks/use-park-photos";
 import { apiFetch } from "@/lib/api-fetch";
 import { KeyProse, KeyValue } from "@/app/components/dashboard/IntelPanel";
 import { displayUrl, ExternalLinkRow, MapLocationLink } from "@/app/components/dashboard/MapLocationLink";
@@ -30,7 +31,6 @@ import {
   formatVerticalRate,
 } from "@/lib/flights";
 import { formatSgTime } from "@/lib/formatters";
-import { photosForPark } from "@/lib/park-photos";
 import { PARK_KIND_TITLE } from "@/lib/parks";
 import type {
   AmenityType,
@@ -69,25 +69,31 @@ export function FocusDialog({
   }
 
   if (park) {
-    return (
-      <FocusShell kind={PARK_KIND_TITLE[park.kind]} title={park.name} onClose={onClose}>
-        <div className="space-y-2 p-4 text-xs">
-          {park.kind === "park" ? <PlacePhotoGallery key={park.name} name={park.name} photos={photosForPark(park.name)} /> : null}
-          <div>
-            {park.kind === "park" && park.areaHa ? <KeyValue label="Size" value={`${park.areaHa.toLocaleString("en-SG")} ha`} /> : null}
-            {park.kind === "pcn" ? <KeyValue label="Use" value="Walking, running, cycling" /> : null}
-            {park.kind === "trail" && park.park ? <KeyValue label="Park" value={park.park} /> : null}
-            {park.kind === "trail" ? <KeyValue label="Access" value={park.cycle ? "Walking and cycling" : "Walking only"} /> : null}
-            {park.kind === "trail" && park.type ? <KeyValue label="Type" value={park.type} /> : null}
-          </div>
-        </div>
-      </FocusShell>
-    );
+    return <ParkFocus park={park} onClose={onClose} />;
   }
 
   return amenity ? (
     <AmenityFocus amenity={amenity} alsoHere={alsoHere} onSelectAmenity={onSelectAmenity} onClose={onClose} />
   ) : null;
+}
+
+/** Park focus loads its photo credits only when a park dialog actually opens. */
+function ParkFocus({ park, onClose }: { park: ParkDetails; onClose: () => void }) {
+  const { photos } = useParkPhotos();
+  return (
+    <FocusShell kind={PARK_KIND_TITLE[park.kind]} title={park.name} onClose={onClose}>
+      <div className="space-y-2 p-4 text-xs">
+        {park.kind === "park" ? <PlacePhotoGallery key={park.name} name={park.name} photos={photos?.get(park.name) ?? []} /> : null}
+        <div>
+          {park.kind === "park" && park.areaHa ? <KeyValue label="Size" value={`${park.areaHa.toLocaleString("en-SG")} ha`} /> : null}
+          {park.kind === "pcn" ? <KeyValue label="Use" value="Walking, running, cycling" /> : null}
+          {park.kind === "trail" && park.park ? <KeyValue label="Park" value={park.park} /> : null}
+          {park.kind === "trail" ? <KeyValue label="Access" value={park.cycle ? "Walking and cycling" : "Walking only"} /> : null}
+          {park.kind === "trail" && park.type ? <KeyValue label="Type" value={park.type} /> : null}
+        </div>
+      </div>
+    </FocusShell>
+  );
 }
 
 type AmenityDetails = {
@@ -357,7 +363,22 @@ function FlightFocus({
   const { data: route, isLoading: routeLoading } = useSWR<FlightRouteInfo | null>(
     callsignKey,
     apiFetch,
-    { revalidateOnFocus: false, dedupingInterval: 60_000 },
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 60_000,
+      // A flight-route lookup is advisory. Provider failures (502/504) and
+      // rate limits (429) should not poll forever while the dialog is open.
+      errorRetryCount: 2,
+      errorRetryInterval: 5_000,
+      onErrorRetry: (error, _key, _config, revalidate, { retryCount }) => {
+        if (retryCount > 2) return;
+        const rateLimited = /\b429\b|rate.?limit/i.test(error.message);
+        window.setTimeout(
+          () => revalidate({ retryCount }),
+          rateLimited ? 30_000 : 5_000,
+        );
+      },
+    },
   );
 
   const categoryLabel = describeAircraftCategory(flight.category);

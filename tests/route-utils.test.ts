@@ -171,6 +171,77 @@ describe("handle", () => {
   });
 });
 
+describe("handle shared caching", () => {
+  const shared = {
+    sMaxAgeSeconds: 5,
+    staleWhileRevalidateSeconds: 10,
+  };
+
+  test("marks a successful feed response as publicly cacheable at the CDN", async () => {
+    const response = await handle(
+      new Request("https://example.test/feed"),
+      crypto.randomUUID(),
+      { ...options, sharedCache: shared },
+      () => ({ ok: true }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe(
+      "public, max-age=0, s-maxage=5, stale-while-revalidate=10",
+    );
+    // Per-client headers must never ride along on a shared response.
+    expect(response.headers.get("X-RateLimit-Remaining")).toBeNull();
+    expect(response.headers.get("X-RateLimit-Reset")).toBeNull();
+  });
+
+  test("callers can keep a response out of the shared cache", async () => {
+    const response = await handle(
+      new Request("https://example.test/feed"),
+      crypto.randomUUID(),
+      {
+        ...options,
+        sharedCache: {
+          ...shared,
+          cacheable: (value: { partial: boolean }) => !value.partial,
+        },
+      },
+      () => ({ partial: true }),
+    );
+
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  test("errors and rate limits stay no-store even with a shared policy", async () => {
+    const scope = "rl-shared-error";
+    const request = new Request("https://example.test/feed");
+    const sharedOptions = {
+      ...options,
+      maxRequests: 1,
+      sharedCache: shared,
+    };
+    const first = await handle(request, scope, sharedOptions, () => "ok");
+    expect(first.headers.get("Cache-Control")).toContain("s-maxage=5");
+
+    const denied = await handle(request, scope, sharedOptions, () => "ok");
+    expect(denied.status).toBe(429);
+    expect(denied.headers.get("Cache-Control")).toBe("no-store");
+    expect(denied.headers.get("X-RateLimit-Remaining")).toBe("0");
+
+    const failed = await handle(
+      request,
+      "rl-shared-failure",
+      sharedOptions,
+      () => Promise.reject(new ExternalApiError({
+        service: "test",
+        status: 503,
+        message: "down",
+      })),
+    );
+    expect(failed.status).toBe(502);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
 describe("handle error mapping", () => {
   const cases: Array<{
     name: string;

@@ -31,7 +31,8 @@ export type SharedViewState = {
 export type ParsedViewLink = {
   readonly camera?: MapCameraView;
   readonly sensorVisibility?: Record<SensorKey, boolean>;
-  readonly geoFilter?: GeoFilter;
+  /** `null` means the link explicitly clears the saved radius filter. */
+  readonly geoFilter?: GeoFilter | null;
   readonly mapFocus?: boolean;
 };
 
@@ -81,7 +82,11 @@ export function buildViewLinkUrl(
     params.set("layers", active.length > 0 ? active.join(",") : "none");
   }
 
-  if (
+  if (state.geoFilter === null) {
+    // New links always state the absence of a radius, so opening one clears
+    // a saved filter instead of silently keeping it for this visit.
+    params.set("r", "none");
+  } else if (
     state.geoFilter &&
     Number.isFinite(state.geoFilter.center[0]) &&
     Number.isFinite(state.geoFilter.center[1]) &&
@@ -120,7 +125,7 @@ export function parseViewLinkParams(
   const result: {
     camera?: MapCameraView;
     sensorVisibility?: Record<SensorKey, boolean>;
-    geoFilter?: GeoFilter;
+    geoFilter?: GeoFilter | null;
     mapFocus?: boolean;
   } = {};
 
@@ -164,7 +169,10 @@ export function parseViewLinkParams(
   }
 
   const rawRadius = params.get("r");
-  if (rawRadius) {
+  if (rawRadius === "none") {
+    // Explicit "no radius" in a new link clears the recipient's saved filter.
+    result.geoFilter = null;
+  } else if (rawRadius) {
     const parts = rawRadius.split(",");
     if (parts.length === 3) {
       const rLat = parseFiniteNumber(parts[0]);

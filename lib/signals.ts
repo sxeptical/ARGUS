@@ -8,6 +8,7 @@ import type {
   TrainServiceAlert,
   WeatherAlerts,
   WeatherData,
+  WeatherFeed,
 } from "@/types";
 
 export type SignalCategory = "rail" | "road" | "weather" | "storm";
@@ -143,17 +144,39 @@ const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "
 // only after it has cleared.
 const LIGHTNING_SIGNAL_ID = "storm:lightning";
 const HEAVY_RAIN_SIGNAL_ID = "storm:heavy-rain";
+const PSI_SIGNAL_ID = "weather:psi-unhealthy";
+
+/**
+ * Weather feeds whose absence hides a signal, mapped to the ids held while
+ * they are missing. Only psi qualifies: the weather signal comes solely
+ * from PSI, while forecast feeds rainOutlook's next two hours,
+ * twentyFourHour feeds its periods, and temperature, humidity, uv, pm25
+ * and fourDay are display-only — none of them can clear a signal.
+ */
+const WEATHER_FEED_SIGNAL_IDS: Partial<Record<WeatherFeed, readonly string[]>> = {
+  psi: [PSI_SIGNAL_ID],
+};
 
 /**
  * Signals whose feed failed or stalled this round, so whether they are still
  * active is unknown. Notifications keep these rather than treating them as
  * cleared, which would re-alert the same storm once the feed recovers.
+ * `weather.missingFeeds` does the same for signals behind the weather
+ * snapshot: a missing PSI feed holds the unhealthy-PSI id until a present
+ * PSI reading says it cleared.
  */
-export function unknownSignalIds(alerts: WeatherAlerts | undefined): ReadonlySet<string> {
+export function unknownSignalIds(
+  alerts: WeatherAlerts | undefined,
+  weather?: Pick<WeatherData, "missingFeeds">,
+): ReadonlySet<string> {
   const ids = new Set<string>();
-  if (!alerts) return ids;
-  if (!alerts.lightning) ids.add(LIGHTNING_SIGNAL_ID);
-  if (!alerts.rain) ids.add(HEAVY_RAIN_SIGNAL_ID);
+  if (alerts) {
+    if (!alerts.lightning) ids.add(LIGHTNING_SIGNAL_ID);
+    if (!alerts.rain) ids.add(HEAVY_RAIN_SIGNAL_ID);
+  }
+  for (const feed of weather?.missingFeeds ?? []) {
+    for (const id of WEATHER_FEED_SIGNAL_IDS[feed] ?? []) ids.add(id);
+  }
   return ids;
 }
 
@@ -245,7 +268,7 @@ export function buildSignalDigest(input: {
     psi !== null && psi > 100
       ? [{
           // Not keyed on the reading, so only crossing the threshold is new.
-          id: "weather:psi-unhealthy",
+          id: PSI_SIGNAL_ID,
           category: "weather" as const,
           tone: "danger" as const,
           text: `PSI ${psi} (${psiStatus})`,

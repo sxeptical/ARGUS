@@ -4,34 +4,43 @@
  * counts, map search, the sub-filter chips and the focus dialog all loop over
  * this list, so none of them names an individual amenity.
  *
+ * The registry itself is metadata only. Full place records are fetched per
+ * layer by lib/amenity-data.ts the first time a layer is shown; counts, chip
+ * order and collision display positions come from the generated index so
+ * they are available (and identical) before that fetch.
+ *
  * To add an amenity:
  * 1. Add its record type to AmenityPlaces in types/index.ts and its layer to
  *    LAYERS in lib/layers.ts.
- * 2. Add its entry below (TypeScript flags a missing one).
+ * 2. Add its entry below (TypeScript flags a missing one) and to
+ *    scripts/generate-amenity-indexes.ts.
  * 3. Give it a body in FocusDialog's AmenityFocus.
  */
+import {
+  getAmenityPlace,
+  getAmenityPlaces,
+  type AmenityPlace,
+} from "@/lib/amenity-data";
+import {
+  AMENITY_COINCIDENCE_THRESHOLD_M,
+  AMENITY_COLLISION_RADIUS_M,
+  buildChoices,
+  type AmenityDisplayPoint,
+  type IndexedLayerOption,
+} from "@/lib/amenity-indexing";
+import { AMENITY_FILTER_CHOICES } from "@/lib/generated/amenity-index";
 import { describeHawkerCentre, describeMall } from "@/lib/amenities";
-import { HAWKER_CENTRES, MALLS } from "@/lib/data/amenities";
 import { COMMUNITY_CLUB_KIND_LABEL, describeCommunityClub } from "@/lib/community-clubs";
-import { COMMUNITY_CLUBS } from "@/lib/data/community-clubs";
 import { describeGym, GYM_CATEGORY_LABEL } from "@/lib/gyms";
-import { GYMS } from "@/lib/data/gyms";
 import { describeHealthcare, HEALTHCARE_KIND_LABEL } from "@/lib/healthcare";
-import { HEALTHCARE_SITES } from "@/lib/data/healthcare";
 import { describeHeritage, HERITAGE_KIND_LABEL } from "@/lib/heritage";
-import { HERITAGE_SITES } from "@/lib/data/heritage";
 import { describeHotel } from "@/lib/hotels";
-import { HOTELS } from "@/lib/data/hotels";
 import type { SensorKey } from "@/lib/layers";
 import { describeLibrary } from "@/lib/libraries";
-import { LIBRARIES } from "@/lib/data/libraries";
 import type { PopupLine } from "@/lib/mobility";
 import { describePharmacy } from "@/lib/pharmacies";
-import { PHARMACIES } from "@/lib/data/pharmacies";
 import { describeSchool, SCHOOL_LEVEL_LABEL } from "@/lib/schools";
-import { SCHOOLS } from "@/lib/data/schools";
 import { describeSupermarket } from "@/lib/supermarkets";
-import { SUPERMARKETS } from "@/lib/data/supermarkets";
 import { parseLayerOptionSelection } from "@/lib/ui-preferences";
 import {
   GYM_BRANDS,
@@ -42,17 +51,9 @@ import {
   type AmenityPlaces,
   type AmenityType,
   type MapSearchResult,
-  type PlacePhoto,
 } from "@/types";
 
-export type AmenityPlace = {
-  id: string;
-  name: string;
-  address: string | null;
-  lat: number;
-  lng: number;
-  photos?: PlacePhoto[];
-};
+export type { AmenityPlace };
 
 /** A sub-filter under a layer row, e.g. gym operator brands. */
 type SubFilterDefinition<T> = {
@@ -73,7 +74,6 @@ type SubFilterDefinition<T> = {
 type AmenityDefinition<T> = {
   /** The layer registry key that toggles it. */
   readonly layer: SensorKey;
-  readonly places: ReadonlyArray<T>;
   /** Marker colour on the map; mirrors the layer's `--signal-*` CSS token. */
   readonly color: string;
   /** Upper-case title of the hover popup. */
@@ -95,7 +95,6 @@ type AmenityDefinition<T> = {
 const DEFINITIONS = {
   mall: {
     layer: "malls",
-    places: MALLS,
     color: "#e879c6",
     popupTitle: () => "MALL",
     describe: describeMall,
@@ -103,7 +102,6 @@ const DEFINITIONS = {
   },
   hawker: {
     layer: "hawkers",
-    places: HAWKER_CENTRES,
     color: "#f0b060",
     popupTitle: () => "HAWKER CENTRE",
     describe: (hawker) => describeHawkerCentre(hawker),
@@ -112,7 +110,6 @@ const DEFINITIONS = {
   },
   gym: {
     layer: "gyms",
-    places: GYMS,
     color: "#c084fc",
     popupTitle: () => "GYM",
     describe: describeGym,
@@ -122,7 +119,6 @@ const DEFINITIONS = {
   },
   "community-club": {
     layer: "communityClubs",
-    places: COMMUNITY_CLUBS,
     color: "#4fc3e5",
     popupTitle: (club) => (club.kind === "passionwave" ? "PASSIONWAVE" : "COMMUNITY CLUB"),
     describe: describeCommunityClub,
@@ -130,7 +126,6 @@ const DEFINITIONS = {
   },
   pharmacy: {
     layer: "pharmacies",
-    places: PHARMACIES,
     color: "#f0715f",
     popupTitle: () => "PHARMACY",
     describe: describePharmacy,
@@ -138,7 +133,6 @@ const DEFINITIONS = {
   },
   hotel: {
     layer: "hotels",
-    places: HOTELS,
     color: "#5f9fe8",
     popupTitle: () => "HOTEL",
     describe: describeHotel,
@@ -146,7 +140,6 @@ const DEFINITIONS = {
   },
   heritage: {
     layer: "heritage",
-    places: HERITAGE_SITES,
     color: "#d9c84f",
     popupTitle: () => "HERITAGE",
     describe: describeHeritage,
@@ -155,7 +148,6 @@ const DEFINITIONS = {
   },
   library: {
     layer: "libraries",
-    places: LIBRARIES,
     color: "#5fd6a8",
     popupTitle: () => "LIBRARY",
     describe: describeLibrary,
@@ -163,7 +155,6 @@ const DEFINITIONS = {
   },
   supermarket: {
     layer: "supermarkets",
-    places: SUPERMARKETS,
     color: "#d95fb0",
     popupTitle: () => "SUPERMARKET",
     describe: describeSupermarket,
@@ -173,7 +164,6 @@ const DEFINITIONS = {
   },
   school: {
     layer: "schools",
-    places: SCHOOLS,
     color: "#a678ff",
     popupTitle: () => "SCHOOL",
     describe: describeSchool,
@@ -182,7 +172,6 @@ const DEFINITIONS = {
   },
   healthcare: {
     layer: "healthcare",
-    places: HEALTHCARE_SITES,
     color: "#d9553f",
     popupTitle: () => "HEALTHCARE",
     describe: describeHealthcare,
@@ -196,7 +185,8 @@ const DEFINITIONS = {
 /** The layer keys backed by this registry, e.g. "gyms" | "malls". */
 export type AmenityLayerKey = (typeof DEFINITIONS)[AmenityType]["layer"];
 
-export type LayerOption = { readonly value: string; readonly label: string; readonly count: number };
+/** One chip in a sub-filter. Counts come from the full bundle. */
+export type LayerOption = IndexedLayerOption;
 
 /** Which options of one sub-filter are on; an absent option reads as on. */
 export type OptionSelection = Readonly<Record<string, boolean>>;
@@ -207,37 +197,23 @@ export type AmenityFilters = Readonly<Partial<Record<AmenityType, OptionSelectio
 export type AmenityLayer = Omit<AmenityDefinition<AmenityPlace>, "layer" | "filter"> & {
   readonly type: AmenityType;
   readonly layer: AmenityLayerKey;
-  readonly byId: ReadonlyMap<string, AmenityPlace>;
   readonly filter?: SubFilterDefinition<AmenityPlace> & {
     /** Options that have at least one place, with counts, in chip order. */
     readonly choices: ReadonlyArray<LayerOption>;
   };
 };
 
-function buildChoices({ of, options, optionLabel, byCount, first, last }: SubFilterDefinition<AmenityPlace>, places: ReadonlyArray<AmenityPlace>): LayerOption[] {
-  const counts = new Map<string, number>();
-  for (const place of places) counts.set(of(place), (counts.get(of(place)) ?? 0) + 1);
-  const pin = (value: string) => (value === first ? -1 : value === last ? 1 : 0);
-  return options
-    .map((value) => ({ value, label: optionLabel?.[value] ?? value, count: counts.get(value) ?? 0 }))
-    .filter((option) => option.count > 0)
-    .sort(
-      (a, b) =>
-        pin(a.value) - pin(b.value) ||
-        (byCount ? b.count - a.count || a.value.localeCompare(b.value, "en-SG") : 0),
-    );
-}
-
 export const AMENITY_LAYERS: ReadonlyArray<AmenityLayer> = (
   Object.entries(DEFINITIONS) as Array<[AmenityType, AmenityDefinition<AmenityPlace> & { layer: AmenityLayerKey }]>
 ).map(([type, definition]) => ({
   ...definition,
   type,
-  byId: new Map(definition.places.map((place) => [place.id, place])),
-  filter: definition.filter && {
-    ...definition.filter,
-    choices: buildChoices(definition.filter, definition.places),
-  },
+  filter: definition.filter
+    ? {
+        ...definition.filter,
+        choices: (AMENITY_FILTER_CHOICES[type] ?? []) as ReadonlyArray<LayerOption>,
+      }
+    : undefined,
 }));
 
 export const AMENITY_LAYER_BY_TYPE: ReadonlyMap<AmenityType, AmenityLayer> = new Map(
@@ -249,193 +225,52 @@ export function passesSubFilter(amenity: AmenityLayer, filters: AmenityFilters, 
   return !amenity.filter || !selection || selection[amenity.filter.of(place)] !== false;
 }
 
-export function visiblePlaces(amenity: AmenityLayer, filters: AmenityFilters): ReadonlyArray<AmenityPlace> {
-  if (!amenity.filter || !filters[amenity.type]) return amenity.places;
-  return amenity.places.filter((place) => passesSubFilter(amenity, filters, place));
+export function visiblePlaces(
+  amenity: AmenityLayer,
+  filters: AmenityFilters,
+  places: ReadonlyArray<AmenityPlace> | null = getAmenityPlaces(amenity.type),
+): ReadonlyArray<AmenityPlace> {
+  if (!places) return [];
+  if (!amenity.filter || !filters[amenity.type]) return places;
+  return places.filter((place) => passesSubFilter(amenity, filters, place));
 }
 
 /** Points this close (centre to centre) are treated as one on-map collision. */
-export const AMENITY_COINCIDENCE_THRESHOLD_M = 10;
-/** Display-only radius of the ring drawn around a collision group. */
-export const AMENITY_COLLISION_RADIUS_M = 24;
-/** Keep ring members at least this far apart, widening the ring for big groups. */
-const AMENITY_COLLISION_SPACING_M = 12;
-const METRES_PER_DEGREE_LAT = (Math.PI / 180) * 6_371_000;
-
-type OffsetLayer = {
-  readonly type: string;
-  readonly places: ReadonlyArray<{ readonly id: string; readonly lat: number; readonly lng: number }>;
-};
-
-/** A display position; never used for popups, search or radius filtering. */
-export type AmenityDisplayPoint = { readonly lat: number; readonly lng: number };
+export { AMENITY_COINCIDENCE_THRESHOLD_M, AMENITY_COLLISION_RADIUS_M };
 
 /** Display offsets are keyed per amenity type, since ids are only unique within a type. */
 export function amenityDisplayKey(type: string, id: string): string {
   return `${type}:${id}`;
 }
 
-function metresBetween(a: AmenityDisplayPoint, b: AmenityDisplayPoint): number {
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180 * 6_371_000;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180 * 6_371_000 * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180);
-  return Math.hypot(dLat, dLng);
-}
-
-type CoLocatedItem = {
-  readonly type: string;
-  readonly id: string;
-  readonly lat: number;
-  readonly lng: number;
-  readonly key: string;
-};
-
-/**
- * Group points within `thresholdM` of each other across every layer. Only
- * groups of two or more come back; members are in registry order, then id,
- * so the result is independent of source order.
- */
-function groupCoLocated(layers: ReadonlyArray<OffsetLayer>, thresholdM: number): CoLocatedItem[][] {
-  const items = layers
-    .flatMap((layer, layerIndex) =>
-      layer.places.map(({ id, lat, lng }) => ({ type: layer.type, id, lat, lng, layerIndex, key: amenityDisplayKey(layer.type, id) })),
-    )
-    .sort((a, b) => a.layerIndex - b.layerIndex || a.id.localeCompare(b.id, "en-SG"));
-
-  if (items.length < 2 || thresholdM <= 0) return [];
-
-  // Grid-bucket nearby points so ~5k places stay cheap; bucket by a cell a bit
-  // wider than the threshold so every neighbour is in the 3x3 block around it.
-  const cellLatDeg = (thresholdM * 1.5) / METRES_PER_DEGREE_LAT;
-  let maxAbsLat = 0;
-  for (const item of items) maxAbsLat = Math.max(maxAbsLat, Math.abs(item.lat));
-  const cellLngDeg = cellLatDeg / Math.max(0.2, Math.cos((Math.min(maxAbsLat, 80) * Math.PI) / 180));
-  const buckets = new Map<string, number[]>();
-  const cellOf = (lat: number, lng: number) => `${Math.floor(lat / cellLatDeg)}:${Math.floor(lng / cellLngDeg)}`;
-  items.forEach((item, index) => {
-    const key = cellOf(item.lat, item.lng);
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(index);
-    else buckets.set(key, [index]);
-  });
-
-  // Union-find over every pair within the threshold (transitive, so a cluster
-  // of nearby points becomes one group rather than overlapping sub-rings).
-  const parent = items.map((_, index) => index);
-  const find = (index: number): number => {
-    let root = index;
-    while (parent[root] !== root) root = parent[root];
-    while (parent[index] !== index) {
-      const next = parent[index];
-      parent[index] = root;
-      index = next;
-    }
-    return root;
-  };
-  items.forEach((item, index) => {
-    const cellLat = Math.floor(item.lat / cellLatDeg);
-    const cellLng = Math.floor(item.lng / cellLngDeg);
-    for (let dy = -1; dy <= 1; dy += 1) {
-      for (let dx = -1; dx <= 1; dx += 1) {
-        for (const other of buckets.get(`${cellLat + dy}:${cellLng + dx}`) ?? []) {
-          if (other <= index) continue;
-          if (metresBetween(item, items[other]) <= thresholdM) {
-            const a = find(index);
-            const b = find(other);
-            if (a !== b) parent[a] = b;
-          }
-        }
-      }
-    }
-  });
-
-  const groups = new Map<number, CoLocatedItem[]>();
-  items.forEach((item, index) => {
-    const root = find(index);
-    const group = groups.get(root);
-    if (group) group.push(item);
-    else groups.set(root, [item]);
-  });
-  return [...groups.values()].filter((members) => members.length > 1);
-}
-
-function ringOffsets(groups: ReadonlyArray<ReadonlyArray<CoLocatedItem>>, radiusM: number): ReadonlyMap<string, AmenityDisplayPoint> {
-  const offsets = new Map<string, AmenityDisplayPoint>();
-  for (const members of groups) {
-    // Members sit on a ring; enough spacing that each dot keeps its own hit area.
-    const ringRadius = Math.max(radiusM, (members.length * AMENITY_COLLISION_SPACING_M) / (2 * Math.PI));
-    members.forEach((item, position) => {
-      const angle = (2 * Math.PI * position) / members.length;
-      const eastM = Math.cos(angle) * ringRadius;
-      const northM = Math.sin(angle) * ringRadius;
-      const cosLat = Math.max(0.2, Math.cos((item.lat * Math.PI) / 180));
-      offsets.set(item.key, {
-        lat: item.lat + northM / METRES_PER_DEGREE_LAT,
-        lng: item.lng + eastM / (METRES_PER_DEGREE_LAT * cosLat),
-      });
-    });
-  }
-  return offsets;
-}
-
-const AMENITY_GROUPS = groupCoLocated(AMENITY_LAYERS, AMENITY_COINCIDENCE_THRESHOLD_M);
-
-/** Each grouped place's display key to its whole group (itself included). */
-const AMENITY_GROUP_BY_KEY: ReadonlyMap<string, ReadonlyArray<CoLocatedItem>> = new Map(
-  AMENITY_GROUPS.flatMap((members) => members.map((member) => [member.key, members] as const)),
-);
-
-/**
- * Display positions for the whole registry, computed once. Every render and
- * source update reads this map, so toggling layers or filters cannot shift a
- * marker: collisions are derived from all layers regardless of visibility.
- * Only display positions move; place records, search results, popups, focus
- * dialogs and radius filtering keep their true coordinates.
- */
-export const AMENITY_DISPLAY_COORDS: ReadonlyMap<string, AmenityDisplayPoint> = ringOffsets(AMENITY_GROUPS, AMENITY_COLLISION_RADIUS_M);
-
-/** The point to draw for a place; its true coordinates when nothing collides. */
-export function amenityDisplayPoint(type: AmenityType, place: AmenityPlace): AmenityDisplayPoint {
-  return AMENITY_DISPLAY_COORDS.get(amenityDisplayKey(type, place.id)) ?? place;
-}
+export type { AmenityDisplayPoint };
 
 export type SelectedAmenity = { [K in AmenityType]: { type: K; place: AmenityPlaces[K] } }[AmenityType];
 
 export function findAmenity(type: AmenityType, id: string): SelectedAmenity | null {
-  const place = AMENITY_LAYER_BY_TYPE.get(type)?.byId.get(id);
+  const place = getAmenityPlace(type, id);
   return place ? ({ type, place } as SelectedAmenity) : null;
 }
 
 /**
- * The other places in a selection's collision group (the ones ringed around
- * it on the map), in registry order. `shown` drops places the map is not
- * drawing, so the focus dialog only lists markers the user can see.
+ * Search entries for every amenity layer that has loaded. Hidden layers have
+ * no entries (and are filtered out by isSearchResultShown anyway), so this
+ * matches the old static list for everything the map is drawing.
  */
-export function coLocatedAmenities(
-  type: AmenityType,
-  id: string,
-  shown: (amenity: AmenityLayer, place: AmenityPlace) => boolean,
-): SelectedAmenity[] {
-  const group = AMENITY_GROUP_BY_KEY.get(amenityDisplayKey(type, id)) ?? [];
-  return group.flatMap((member) => {
-    if (member.type === type && member.id === id) return [];
-    const amenity = AMENITY_LAYER_BY_TYPE.get(member.type as AmenityType)!;
-    const place = amenity.byId.get(member.id)!;
-    return shown(amenity, place) ? [{ type: amenity.type, place } as SelectedAmenity] : [];
-  });
+export function buildAmenitySearchResults(): MapSearchResult[] {
+  return AMENITY_LAYERS.flatMap((amenity) =>
+    (getAmenityPlaces(amenity.type) ?? []).map((place) => ({
+      id: place.id,
+      type: amenity.type,
+      name: place.name,
+      lat: place.lat,
+      lng: place.lng,
+      zoom: 16,
+      keywords: [...amenity.keywords(place), ...(place.address ? [place.address] : [])],
+      detail: place.address ?? undefined,
+    })),
+  );
 }
-
-export const AMENITY_SEARCH_RESULTS: MapSearchResult[] = AMENITY_LAYERS.flatMap((amenity) =>
-  amenity.places.map((place) => ({
-    id: place.id,
-    type: amenity.type,
-    name: place.name,
-    lat: place.lat,
-    lng: place.lng,
-    zoom: 16,
-    keywords: [...amenity.keywords(place), ...(place.address ? [place.address] : [])],
-    detail: place.address ?? undefined,
-  })),
-);
 
 /**
  * Hydrate persisted sub-filter selections: per amenity, keep known options
@@ -457,3 +292,6 @@ export function parseAmenityFilters(stored: unknown): AmenityFilters | undefined
   }
   return filters;
 }
+
+// Re-exported so tests and generators share one implementation of chip order.
+export { buildChoices };

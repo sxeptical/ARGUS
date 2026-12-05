@@ -38,5 +38,10 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Build
+        run: bun run build
+
       - name: Test
+        env:
+          BUNDLE_SIZE_REQUIRED: "1"
         run: bun test

@@ -10,8 +10,10 @@
     "start": "NODE_OPTIONS='--network-family-autoselection-attempt-timeout=1000' next start",
     "lint": "eslint",
     "test": "bun test",
+    "measure": "node ./scripts/measure.mjs",
+    "data:index": "bun scripts/generate-amenity-indexes.ts && bun scripts/generate-park-stats.mjs",
     "typecheck": "tsc --noEmit",
-    "verify": "bun run typecheck && bun run lint && bun test && bun run build"
+    "verify": "bun run typecheck && bun run lint && bun run build && BUNDLE_SIZE_REQUIRED=1 bun test"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useAmenityData } from "@/app/hooks/use-amenity-data";
 import { useBusRoute } from "@/app/hooks/use-bus-route";
 import { useDashboardSources } from "@/app/hooks/use-dashboard-sources";
 import { useMrtRoutePlans, useMrtSelection } from "@/app/hooks/use-mrt-planner";
+import { useParkPhotos } from "@/app/hooks/use-park-photos";
+import { useParksData } from "@/app/hooks/use-parks-data";
 import { usePersistentState } from "@/app/hooks/use-persistent-state";
 import { useWeatherHistory } from "@/app/hooks/use-weather-history";
 import { FLIGHTS_ENABLED } from "@/lib/features";
 import { summarizeFlights } from "@/lib/flights";
 import {
-  featuresTouchingRadius,
   GEO_FILTER_DEFAULT_RADIUS_M,
   withinRadius,
   type GeoFilter,
@@ -17,20 +19,27 @@ import {
 import {
   AMENITY_LAYER_BY_TYPE,
   AMENITY_LAYERS,
-  coLocatedAmenities,
   findAmenity,
   parseAmenityFilters,
   passesSubFilter,
-  visiblePlaces,
   type AmenityFilters,
   type AmenityLayerKey,
   type LayerOption,
   type OptionSelection,
 } from "@/lib/amenity-layers";
+import {
+  coLocatedAmenities,
+  countVisiblePlaces,
+  getAmenityIndexSnapshot,
+  loadAmenityIndex,
+  subscribeAmenityIndex,
+} from "@/lib/amenity-index";
+import { getAmenityPlace } from "@/lib/amenity-data";
 import { LAYERS, DEFAULT_SENSOR_VISIBILITY, SensorKey } from "@/lib/layers";
 import { MRT_DISPLAY_LINE_COUNT } from "@/lib/mrt-network";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/lib/notifications";
-import { PARKS_GEOJSON } from "@/lib/data/parks";
+import { PARK_AREA_COUNT } from "@/lib/generated/park-stats";
+import { countParkAreas } from "@/lib/data/parks";
 import {
   AMENITY_FILTERS_KEY,
   GEO_FILTER_CENTER_KEY,
@@ -61,7 +70,8 @@ export type SensorRow = {
   readonly key: SensorKey;
   readonly label: string;
   readonly note: string;
-  readonly value: number;
+  /** Number when known; "…" while loading and "—" when unavailable. */
+  readonly value: number | string;
   readonly tone: string;
   /** Background tone class for the layer dot in the mobile drawer. */
   readonly dot: string;
@@ -76,12 +86,6 @@ export type AmenitySelectionTarget = { type: AmenityType; id: string };
 
 const NO_AMENITY_FILTERS: AmenityFilters = {};
 
-// Only park polygons count toward the "Parks" layer; filtering them once
-// keeps a radius-slider drag from re-walking connectors and trails too.
-const PARK_FEATURES = PARKS_GEOJSON.features.filter(
-  (feature) => feature.properties.kind === "park",
-);
-
 export function useDashboardState() {
   // Declared before the sources: carparks and EV chargers only load while
   // their layer is on.
@@ -92,6 +96,14 @@ export function useDashboardState() {
     DEFAULT_SENSOR_VISIBILITY,
     (stored) => parseSensorVisibility(stored, DEFAULT_SENSOR_VISIBILITY),
   );
+  // Park geometry and photos are large and no default-on layer needs them;
+  // fetch on the first enable and cache the promise at module level.
+  const enabledAmenityTypes = useMemo(
+    () => AMENITY_LAYERS.filter((amenity) => sensorVisibility[amenity.layer]).map((amenity) => amenity.type),
+    [sensorVisibility],
+  );
+  const amenityData = useAmenityData(enabledAmenityTypes);
+  const amenityVersion = amenityData.version;
   // Also declared before the sources: browser alerts need background polling.
   const [notificationPrefs, setNotificationPrefs] = usePersistentState(
     NOTIFICATION_PREFS_KEY,
@@ -148,6 +160,25 @@ export function useDashboardState() {
         : null,
     [geoFilterCenter, geoFilterRadiusM],
   );
+  // Radius counts need the per-place index, but totals and chip counts do not.
+  // Only import it when a radius is actually active; a failed import is
+  // retried the next time the radius changes.
+  const amenityIndexSnapshot = useSyncExternalStore(
+    subscribeAmenityIndex,
+    getAmenityIndexSnapshot,
+    getAmenityIndexSnapshot,
+  );
+  const amenityIndexVersion = amenityIndexSnapshot.version;
+  const amenityIndexFailed = amenityIndexSnapshot.status === "error";
+  const retryAmenityIndexData = amenityData.retryIndexFailures;
+  useEffect(() => {
+    if (geoFilter) void loadAmenityIndex().catch(() => undefined);
+  }, [geoFilter]);
+  // The count is geometry-aware, so load parks whenever a radius filter is
+  // active even if the layer itself is off; otherwise the panel would show
+  // the island-wide total instead of the filtered count.
+  const parks = useParksData(sensorVisibility.parks || geoFilter !== null);
+  const parkPhotos = useParkPhotos(sensorVisibility.parks);
   const pickGeoFilterCenter = useCallback((center: [number, number]) => {
     setGeoFilterCenter(center);
     setGeoFilterPicking(false);
@@ -161,12 +192,18 @@ export function useDashboardState() {
   const applySharedView = useCallback(
     (shared: {
       sensorVisibility?: Record<SensorKey, boolean>;
-      geoFilter?: GeoFilter;
+      geoFilter?: GeoFilter | null;
     }) => {
       if (shared.sensorVisibility) overrideSensorVisibility(shared.sensorVisibility);
-      if (shared.geoFilter) {
-        overrideGeoFilterCenter(shared.geoFilter.center);
-        overrideGeoFilterRadiusM(shared.geoFilter.radiusM);
+      if (shared.geoFilter !== undefined) {
+        if (shared.geoFilter) {
+          overrideGeoFilterCenter(shared.geoFilter.center);
+          overrideGeoFilterRadiusM(shared.geoFilter.radiusM);
+        } else {
+          // An explicit "no radius" link clears only for this visit; the saved
+          // radius comes back if the recipient later picks a new centre.
+          overrideGeoFilterCenter(null);
+        }
       }
     },
     [overrideGeoFilterCenter, overrideGeoFilterRadiusM, overrideSensorVisibility],
@@ -197,9 +234,16 @@ export function useDashboardState() {
       ]),
     [data.trafficSpeeds, geoFilter],
   );
-  const parkCount = useMemo(
-    () => featuresTouchingRadius(PARK_FEATURES, geoFilter).length,
-    [geoFilter],
+  const parkCount: number | string = useMemo(
+    () => {
+      if (parks.data) return countParkAreas(parks.data, geoFilter);
+      // With a radius active the island-wide total is not a useful answer:
+      // show loading/unknown until the geometry arrives, and let the banner
+      // below carry the failure state.
+      if (geoFilter) return parks.status === "error" ? "—" : "…";
+      return PARK_AREA_COUNT;
+    },
+    [geoFilter, parks.data, parks.status],
   );
   const carparks = useMemo(
     () => withinRadius(data.carparks, geoFilter, (c) => [c.lng, c.lat]),
@@ -222,18 +266,17 @@ export function useDashboardState() {
     [data.taxis.coordinates, geoFilter],
   );
   const amenityCounts = useMemo(
-    () =>
-      Object.fromEntries(
+    () => {
+      void amenityIndexVersion;
+      return Object.fromEntries(
         AMENITY_LAYERS.map((amenity) => [
           amenity.layer,
-          withinRadius(
-            [...visiblePlaces(amenity, amenityFilters)],
-            geoFilter,
-            (place) => [place.lng, place.lat],
-          ).length,
+          countVisiblePlaces(amenity, amenityFilters, geoFilter) ??
+            (amenityIndexFailed ? "—" : "…"),
         ]),
-      ) as Record<AmenityLayerKey, number>,
-    [geoFilter, amenityFilters],
+      ) as Record<AmenityLayerKey, number | string>;
+    },
+    [amenityIndexFailed, geoFilter, amenityFilters, amenityIndexVersion],
   );
 
   const selectedCamera = useMemo(
@@ -257,12 +300,12 @@ export function useDashboardState() {
   }, []);
   const selectedPark = useMemo(
     () =>
-      PARKS_GEOJSON.features.find(
+      parks.data?.geojson.features.find(
         (feature) =>
           `${feature.properties.kind}:${feature.properties.name}` ===
           selectedParkId,
       )?.properties ?? null,
-    [selectedParkId],
+    [parks.data, selectedParkId],
   );
   const selectPark = useCallback(
     (feature: {
@@ -296,7 +339,7 @@ export function useDashboardState() {
     (target: AmenitySelectionTarget) => {
       selectAmenity(target);
       const amenity = AMENITY_LAYER_BY_TYPE.get(target.type);
-      const place = amenity?.byId.get(target.id);
+      const place = getAmenityPlace(target.type, target.id);
       if (!amenity || !place) return;
       setSensorVisibility((previous) => ({ ...previous, [amenity.layer]: true }));
       const option = amenity.filter?.of(place);
@@ -309,19 +352,21 @@ export function useDashboardState() {
     },
     [selectAmenity, setAmenityFilters, setSensorVisibility],
   );
-  const selectedAmenity = useMemo(
-    () =>
-      selectedAmenityId
-        ? findAmenity(selectedAmenityId.type, selectedAmenityId.id)
-        : null,
-    [selectedAmenityId],
-  );
+  const selectedAmenity = useMemo(() => {
+    // Re-read the store when any amenity layer finishes loading.
+    void amenityVersion;
+    return selectedAmenityId
+      ? findAmenity(selectedAmenityId.type, selectedAmenityId.id)
+      : null;
+  }, [selectedAmenityId, amenityVersion]);
   // The other markers ringed with the selection that the map is drawing:
   // layer on, sub-filter option on and inside the radius.
-  const coLocatedWithSelection = useMemo(
-    () =>
-      selectedAmenityId
-        ? coLocatedAmenities(
+  const coLocatedWithSelection = useMemo(() => {
+    // Group members may arrive after the selection; reload them on a version bump.
+    void amenityVersion;
+    void amenityIndexVersion;
+    return selectedAmenityId
+      ? coLocatedAmenities(
             selectedAmenityId.type,
             selectedAmenityId.id,
             (amenity, place) =>
@@ -329,9 +374,8 @@ export function useDashboardState() {
               passesSubFilter(amenity, amenityFilters, place) &&
               withinRadius([place], geoFilter, (p) => [p.lng, p.lat]).length > 0,
           )
-        : [],
-    [selectedAmenityId, sensorVisibility, amenityFilters, geoFilter],
-  );
+        : [];
+  }, [selectedAmenityId, sensorVisibility, amenityFilters, geoFilter, amenityVersion, amenityIndexVersion]);
   const flightSummary = useMemo(
     () => summarizeFlights(flights),
     [flights],
@@ -350,7 +394,7 @@ export function useDashboardState() {
 
   // Exhaustive by design: a new registry layer without a count here is a
   // type error, not a silently empty panel.
-  const layerCounts = useMemo<Record<SensorKey, number>>(
+  const layerCounts = useMemo<Record<SensorKey, number | string>>(
     () => ({
       flights: flights.length,
       cameras: cameras.length,
@@ -480,6 +524,13 @@ export function useDashboardState() {
     geoFilterPicking,
     geoFilterRadiusM,
     amenityFilters,
+    amenityVersion: amenityData.version,
+    amenityErrorCauses: amenityData.errorCauses,
+    amenityIndexStatus: amenityIndexSnapshot.status,
+    amenityStatuses: amenityData.statuses,
+    amenityErrors: amenityData.errors,
+    retryAmenity: amenityData.retry,
+    retryAmenityIndex: retryAmenityIndexData,
     applySharedView,
     clearGeoFilter,
     pickGeoFilterCenter,
@@ -506,6 +557,13 @@ export function useDashboardState() {
     selectedCamera,
     selectedFlight,
     selectedPark,
+    parks: parks.data,
+    parksStatus: parks.status,
+    parksError: parks.error,
+    retryParks: parks.retry,
+    parkPhotosStatus: parkPhotos.status,
+    parkPhotosError: parkPhotos.error,
+    retryParkPhotos: parkPhotos.retry,
     selectedStop: busRoute.selectedStop,
     disruptedMrtLines,
     trainAlerts: data.trainAlerts,

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
 // MapLibre v6 is ESM-only and requires a namespace import.
 import * as maplibregl from "maplibre-gl";
 import { setWorkerUrl } from "maplibre-gl";
@@ -8,6 +9,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 // scripts/copy-maplibre-worker.mjs copies it here via predev/prebuild.
 setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
 import type { MrtRouteSegment } from "@/lib/mrt-routing";
+import { EMPTY_MRT_ROUTE_SEGMENTS, type MapSearchTarget } from "@/app/components/map-types";
 import { MRT_DISPLAY_LINE_STATIONS } from "@/lib/mrt-network";
 import {
   buildBusRouteGeoJson,
@@ -48,16 +50,22 @@ import {
 import { describeSpeedBand, speedBandTone } from "@/lib/traffic";
 import {
   AMENITY_LAYERS,
-  amenityDisplayPoint,
   visiblePlaces,
   type AmenityFilters,
   type AmenityLayer,
 } from "@/lib/amenity-layers";
-import { PARK_LABELS_GEOJSON, PARKS_GEOJSON } from "@/lib/data/parks";
-import { FORECAST_AREA_GEOMETRY_BY_NAME } from "@/lib/data/forecast-areas-geometry";
+import { amenityDisplayPoint } from "@/lib/amenity-index";
+import { getAmenityPlace, getAmenityPlaces, getAmenitySnapshot, subscribeAmenities } from "@/lib/amenity-data";
+import { type ParksData } from "@/lib/data/parks";
+import { getForecastAreaGeometryMap } from "@/lib/data/forecast-areas-geometry";
 import { describeParkFeature, PARK_KIND_TITLE } from "@/lib/parks";
 import { photosForPark } from "@/lib/park-photos";
 import { LAYER_BY_KEY, type SensorKey } from "@/lib/layers";
+import { mapStyleUrl } from "@/lib/map-style";
+import {
+  createAppliedSearchTargetTracker,
+  createMapLifecycleController,
+} from "@/lib/map-lifecycle";
 import { DEFAULT_MAP_CAMERA, type MapCameraView } from "@/lib/view-link";
 import type { Theme } from "@/lib/theme";
 import { heatStressAdvisory } from "@/lib/environment";
@@ -81,12 +89,6 @@ import type {
 } from "@/types";
 
 export type { BusRouteOverlay };
-
-export type MapSearchTarget = {
-  lat: number;
-  lng: number;
-  zoom: number;
-};
 
 type MapProps = {
   busStops: BusStop[];
@@ -114,6 +116,8 @@ type MapProps = {
   sensorVisibility: Record<SensorKey, boolean>;
   /** Sub-filter selections (gym brands, school levels, ...) per amenity. */
   amenityFilters?: AmenityFilters;
+  /** Park geometry bundle, or null while it is still loading. */
+  parks?: ParksData | null;
   searchTarget?: MapSearchTarget | null;
   initialCamera?: MapCameraView | null;
   onCameraChange?: (camera: MapCameraView) => void;
@@ -182,10 +186,7 @@ const getMapColors = (theme: Theme): MapColors =>
   theme === "light" ? LIGHT_MAP_COLORS : DARK_MAP_COLORS;
 
 /** Basemap style per theme; both are served by OpenFreeMap. */
-const getMapStyleUrl = (theme: Theme) =>
-  theme === "light"
-    ? "https://tiles.openfreemap.org/styles/positron"
-    : "https://tiles.openfreemap.org/styles/dark";
+const getMapStyleUrl = (theme: Theme) => mapStyleUrl(theme);
 
 /**
  * Resting bus-stop opacity. Thousands of stops glow softly on the dark
@@ -201,8 +202,14 @@ type MapCamera = {
   pitch: number;
 };
 let carriedCamera: MapCamera | null = null;
+/** Search targets already honoured, tracked per map instance; see lib/map-lifecycle. */
+const appliedSearchTargets = createAppliedSearchTargetTracker<MapSearchTarget>();
+/** Last bus-route overlay framed, shared across theme remounts. */
+let lastFittedBusRouteKey: string | null = null;
 
 const NO_AMENITY_FILTERS: AmenityFilters = {};
+
+const EMPTY_FEATURE_COLLECTION = { type: "FeatureCollection" as const, features: [] };
 
 /**
  * One amenity's points, after its sub-filter and the radius filter. The radius
@@ -358,8 +365,6 @@ function softenLightBasemap(map: maplibregl.Map): void {
 }
 
 const MRT_LINES = mrtLinesData as MRTGeoJson;
-/** Stable empty array so an unplanned route does not retrigger map effects. */
-export const EMPTY_MRT_ROUTE_SEGMENTS: MrtRouteSegment[] = [];
 const EMPTY_DISRUPTED_MRT_LINES: ReadonlyArray<string> = [];
 const ROUTE_FOCUS_SCRIM_OPACITY = 0.72;
 // Mirrors routeStationKeys in lib/map-geometry.
@@ -451,7 +456,7 @@ function buildRainPatchesGeoJson(
   return {
     type: "FeatureCollection" as const,
     features: overlay.areas.flatMap((area) => {
-      const geometry = FORECAST_AREA_GEOMETRY_BY_NAME.get(area.name.toLowerCase());
+      const geometry = getForecastAreaGeometryMap()?.get(area.name.toLowerCase());
       if (!geometry) return [];
       const resolved = geoFilter ? clipGeometryToRadius(geoFilter, geometry) : geometry;
       if (!resolved) return [];
@@ -483,7 +488,7 @@ function buildRainLabelsGeoJson(
     features: overlay.areas.flatMap((area) => {
       let coordinates: [number, number] = [area.lng, area.lat];
       if (geoFilter) {
-        const geometry = FORECAST_AREA_GEOMETRY_BY_NAME.get(area.name.toLowerCase());
+        const geometry = getForecastAreaGeometryMap()?.get(area.name.toLowerCase());
         if (geometry) {
           const clipped = clipGeometryToRadius(geoFilter, geometry);
           if (!clipped) return [];
@@ -536,6 +541,29 @@ function fitMapToBusRoute(
     padding: { top: 48, bottom: 72, left: 48, right: 48 },
     maxZoom: 14,
     duration: 600,
+  });
+}
+
+/** Frame a route once per overlay identity, including after a theme remount. */
+function fitBusRouteOnce(map: maplibregl.Map, overlay: BusRouteOverlay | null): void {
+  const key = overlay
+    ? `${overlay.serviceNo}:${overlay.direction}:${overlay.selectedPathIndex ?? overlay.selectedStopIndex ?? "x"}:${overlay.path.length}`
+    : null;
+  if (key && key !== lastFittedBusRouteKey) {
+    fitMapToBusRoute(map, overlay);
+    lastFittedBusRouteKey = key;
+  }
+  if (!key) lastFittedBusRouteKey = null;
+}
+
+/** Honoured once per target object per map; remounts reuse the same object. */
+function applySearchTarget(map: maplibregl.Map, target: MapSearchTarget | null): void {
+  if (!target || !appliedSearchTargets.claim(map, target)) return;
+  map.flyTo({
+    center: [target.lng, target.lat],
+    zoom: target.zoom,
+    duration: 1000,
+    essential: true,
   });
 }
 
@@ -724,22 +752,26 @@ function filterMrtStations(
 }
 
 /** Static point layers (park labels and amenities) inside the radius. */
-function filterPointFeatures<C extends { features: Array<{ geometry: { type: "Point"; coordinates: number[] } }> }>(
+function filterPointFeatures<C extends { features: ReadonlyArray<{ geometry: { type: "Point"; coordinates: number[] } }> }>(
   collection: C,
   filter: GeoFilter | null,
 ): C {
-  return filter ? { ...collection, features: featuresTouchingRadius(collection.features, filter) } : collection;
+  return filter ? { ...collection, features: featuresTouchingRadius(collection.features as Array<C["features"][number]>, filter) } : collection;
 }
 
-function filterParks(filter: GeoFilter | null) {
-  if (!filter) return PARKS_GEOJSON;
-  const features = PARKS_GEOJSON.features.flatMap((feature) => {
+const EMPTY_PARKS_GEOJSON: ParksGeoJson = { type: "FeatureCollection", features: [] };
+const EMPTY_PARK_LABELS = { type: "FeatureCollection" as const, features: [] as ParksData["labels"]["features"] };
+
+function filterParks(filter: GeoFilter | null, parks: ParksData | null) {
+  if (!parks) return EMPTY_PARKS_GEOJSON;
+  if (!filter) return parks.geojson;
+  const features = parks.geojson.features.flatMap((feature) => {
     const geometry = clipGeometryToRadius(filter, feature.geometry);
     return geometry
       ? [{ ...feature, geometry: geometry as ParksGeoJson["features"][number]["geometry"] }]
       : [];
   });
-  return { ...PARKS_GEOJSON, features };
+  return { ...parks.geojson, features };
 }
 
 /** Push one amenity's points (sub-filter + radius filter) to its source. */
@@ -941,6 +973,7 @@ function useMapController({
   theme = "dark",
   sensorVisibility,
   amenityFilters = NO_AMENITY_FILTERS,
+  parks = null,
   onStopClick,
   onCameraClick,
   onFlightClick,
@@ -983,19 +1016,24 @@ function useMapController({
   const onCameraChangeRef = useRef(onCameraChange);
   const initialCameraRef = useRef<MapCameraView | null>(initialCamera);
   const appliedInitialCameraRef = useRef<MapCameraView | null>(null);
+  // Whether this component instance already created a map. A second creation
+  // in the same instance is a StrictMode remount, whose surviving map must
+  // re-apply search targets; only a fresh instance (theme remount) inherits.
+  const createdMapInInstanceRef = useRef(false);
   const hoverPopupRef = useRef<maplibregl.Popup | null>(null);
   const mrtLinesRef = useRef<MRTGeoJson | null>(null);
   const mrtRouteSegmentsRef = useRef<MrtRouteSegment[]>(mrtRouteSegments);
   const busRouteOverlayRef = useRef<BusRouteOverlay | null>(busRouteOverlay);
+  const searchTargetRef = useRef<MapSearchTarget | null>(searchTarget);
   const airQualityOverlayRef = useRef<AirQualityOverlay | null>(airQualityOverlay);
   const rainOverlayRef = useRef<RainOverlay | null>(rainOverlay);
   const sensorVisibilityRef = useRef(sensorVisibility);
   const amenityFiltersRef = useRef(amenityFilters);
+  const parksRef = useRef<ParksData | null>(parks);
   const geoFilterRef = useRef<GeoFilter | null>(geoFilter);
   const disruptedMrtLinesRef = useRef<ReadonlyArray<string>>(disruptedMrtLines);
   const geoFilterPickingRef = useRef(geoFilterPicking);
   const onGeoFilterPickRef = useRef(onGeoFilterPick);
-  const lastFittedBusRouteKeyRef = useRef<string | null>(null);
   const mapLoadedRef = useRef(false);
   // Coalesce the heavy radius-filter setData calls to one batch per frame.
   const geoFilterFrameRef = useRef<number | null>(null);
@@ -1004,6 +1042,10 @@ function useMapController({
   const dirtyAmenityLayersRef = useRef<Set<string>>(new Set());
   const previousAmenityFiltersRef = useRef<AmenityFilters>(amenityFilters);
   const previousGeoFilterRef = useRef<GeoFilter | null>(geoFilter);
+  const amenitySnapshot = useSyncExternalStore(subscribeAmenities, getAmenitySnapshot, getAmenitySnapshot);
+  // WeatherPanel normally starts this fetch; also subscribe here so an
+  // already-open rain overlay is redrawn when the polygons arrive.
+  const forecastGeometry = useForecastGeometry();
   const [mapInitError, setMapInitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -1062,10 +1104,14 @@ function useMapController({
         ?.setData(clipMrtLines(MRT_LINES, geoFilter));
       (map.getSource("mrt-stations") as maplibregl.GeoJSONSource | undefined)
         ?.setData(filterMrtStations(MRT_STATION_GEOJSON, geoFilter));
-      (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
-        ?.setData(filterParks(geoFilter));
-      (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
-        ?.setData(filterPointFeatures(PARK_LABELS_GEOJSON, geoFilter));
+      // Parks are off on first load and their geometry is lazy; don't walk
+      // ~1.2 MB of polygons on every radius slider tick while hidden.
+      if (sensorVisibilityRef.current.parks && parksRef.current) {
+        (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
+          ?.setData(filterParks(geoFilter, parksRef.current));
+        (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
+          ?.setData(filterPointFeatures(parksRef.current.labels, geoFilter));
+      }
       (map.getSource("rain-areas") as maplibregl.GeoJSONSource | undefined)
         ?.setData(buildRainPatchesGeoJson(rainOverlayRef.current, geoFilter));
       (map.getSource("rain-area-labels") as maplibregl.GeoJSONSource | undefined)
@@ -1078,6 +1124,33 @@ function useMapController({
       }
     };
   }, [geoFilter]);
+
+  // Park geometry arrives after the initial layer setup; fill its sources when
+  // it does. While the layer is hidden the sources stay empty until first show.
+  useEffect(() => {
+    parksRef.current = parks;
+    const map = mapRef.current;
+    if (!map || !sensorVisibilityRef.current.parks) return;
+    (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
+      ?.setData(filterParks(geoFilterRef.current, parks));
+    (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
+      ?.setData(filterPointFeatures(parks?.labels ?? EMPTY_PARK_LABELS, geoFilterRef.current));
+  }, [parks]);
+
+  // A layer's records just arrived: fill it if visible, otherwise defer until
+  // the layer is first shown (hidden layers keep empty MapLibre sources).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    for (const amenity of AMENITY_LAYERS) {
+      if (!sensorVisibilityRef.current[amenity.layer] || !getAmenityPlaces(amenity.type)) {
+        dirtyAmenityLayersRef.current.add(amenity.layer);
+        continue;
+      }
+      setAmenitySourceData(map, amenity, amenityFiltersRef.current, geoFilterRef.current);
+      dirtyAmenityLayersRef.current.delete(amenity.layer);
+    }
+  }, [amenitySnapshot.version]);
 
   // Amenities depend on both the radius and their own sub-filter. Rebuild only
   // the layers whose selection (or the radius) changed, and defer hidden
@@ -1151,6 +1224,14 @@ function useMapController({
     setLayerVisibility("pcn-casing-layer", sensorVisibility.parks);
     setLayerVisibility("pcn-lines-layer", sensorVisibility.parks);
     setLayerVisibility("trails-lines-layer", sensorVisibility.parks);
+    // Fill the park sources on first show; the geometry load may have
+    // finished while the layer was hidden.
+    if (sensorVisibility.parks && parksRef.current) {
+      (map.getSource("parks-data") as maplibregl.GeoJSONSource | undefined)
+        ?.setData(filterParks(geoFilterRef.current, parksRef.current));
+      (map.getSource("park-labels") as maplibregl.GeoJSONSource | undefined)
+        ?.setData(filterPointFeatures(parksRef.current.labels, geoFilterRef.current));
+    }
     setLayerVisibility("incidents-point-layer", sensorVisibility.incidents);
     setLayerVisibility("traffic-speeds-casing-layer", sensorVisibility.trafficSpeeds);
     setLayerVisibility("traffic-speeds-line-layer", sensorVisibility.trafficSpeeds);
@@ -1167,11 +1248,8 @@ function useMapController({
       const { layer } = amenity;
       setLayerVisibility(`${layer}-point-layer`, sensorVisibility[layer]);
       setLayerVisibility(`${layer}-label-layer`, sensorVisibility[layer]);
-      // A sub-filter change while hidden was deferred; catch it up on show.
-      if (
-        sensorVisibility[layer] &&
-        dirtyAmenityLayersRef.current.has(layer)
-      ) {
+      // A visible layer may have loaded while hidden; fill it now.
+      if (sensorVisibility[layer] && getAmenityPlaces(amenity.type)) {
         setAmenitySourceData(
           map,
           amenity,
@@ -1197,14 +1275,10 @@ function useMapController({
   }, [initialCamera]);
 
   useEffect(() => {
+    searchTargetRef.current = searchTarget;
     const map = mapRef.current;
-    if (!map || !searchTarget) return;
-    map.flyTo({
-      center: [searchTarget.lng, searchTarget.lat],
-      zoom: searchTarget.zoom,
-      duration: 1000,
-      essential: true,
-    });
+    if (!map || !mapLoadedRef.current) return;
+    applySearchTarget(map, searchTarget);
   }, [searchTarget]);
 
   useEffect(() => {
@@ -1228,6 +1302,7 @@ function useMapController({
   useEffect(() => {
     const map = mapRef.current;
     busRouteOverlayRef.current = busRouteOverlay;
+    if (!busRouteOverlay) lastFittedBusRouteKey = null;
     if (!map) return;
 
     const geoJson = buildBusRouteGeoJson(busRouteOverlay);
@@ -1244,18 +1319,7 @@ function useMapController({
       stopsSource.setData(stopsGeoJson);
     }
     applyBusRouteFocus(map, geoJson.features.length > 0, busStopOpacity);
-
-    const overlayKey = busRouteOverlay
-      ? `${busRouteOverlay.serviceNo}:${busRouteOverlay.direction}:${busRouteOverlay.selectedPathIndex ?? busRouteOverlay.selectedStopIndex ?? "x"}:${busRouteOverlay.path.length}`
-      : null;
-
-    if (overlayKey && overlayKey !== lastFittedBusRouteKeyRef.current) {
-      fitMapToBusRoute(map, busRouteOverlay);
-      lastFittedBusRouteKeyRef.current = overlayKey;
-    }
-    if (!overlayKey) {
-      lastFittedBusRouteKeyRef.current = null;
-    }
+    fitBusRouteOnce(map, busRouteOverlay);
   }, [busRouteOverlay, busStopOpacity]);
 
   useEffect(() => {
@@ -1265,6 +1329,21 @@ function useMapController({
 
     const startupCamera = initialCameraRef.current;
     // Keep data panels usable if map construction fails (for example, no WebGL2).
+    const reportMapInitError = (error: unknown) => {
+      console.error(
+        "Map unavailable; dashboard continues without the map layer",
+        error,
+      );
+      // The map constructor is an external system: report its failure through
+      // a callback so the state update is not a synchronous effect write.
+      queueMicrotask(() =>
+        setMapInitError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Map could not be initialized",
+        ),
+      );
+    };
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
@@ -1282,7 +1361,11 @@ function useMapController({
       if (!carriedCamera && startupCamera) {
         appliedInitialCameraRef.current = startupCamera;
       }
-
+    } catch (error) {
+      reportMapInitError(error);
+      return;
+    }
+    try {
       map.addControl(new maplibregl.NavigationControl(), "top-right");
       map.addControl(
         new maplibregl.GeolocateControl({
@@ -1293,40 +1376,48 @@ function useMapController({
         "top-right",
       );
     } catch (error) {
-      console.error(
-        "Map unavailable; dashboard continues without the map layer",
-        error,
-      );
-      // The map constructor is an external system: report its failure through
-      // a callback so the state update is not a synchronous effect write.
-      queueMicrotask(() =>
-        setMapInitError(
-          error instanceof Error && error.message
-            ? error.message
-            : "Map could not be initialized",
-        ),
-      );
+      // The map exists even though a control failed; release it instead of
+      // leaving its worker running behind the unavailable fallback.
+      map.remove();
+      reportMapInitError(error);
       return;
     }
 
+    // First map of a fresh component instance (a theme remount) inherits the
+    // targets the previous map honoured; a same-instance remount (StrictMode
+    // throwaway) must apply them itself.
+    appliedSearchTargets.begin(map, !createdMapInInstanceRef.current);
+    createdMapInInstanceRef.current = true;
+
     mapLoadedRef.current = false;
-    let loadFailed = false;
+    let mapDisposed = false;
+    let cleanedUp = false;
+    // failMap below can fire before the real cleanup is registered at the
+    // end of setup; the controller runs it then, exactly once, instead of
+    // calling a placeholder and leaving the map alive until unmount.
+    const lifecycle = createMapLifecycleController();
     const loadTimeoutId = window.setTimeout(() => {
-      if (mapLoadedRef.current) return;
-      loadFailed = true;
-      setMapInitError("Map timed out while loading");
+      if (mapLoadedRef.current || mapDisposed) return;
+      failMap("Map timed out while loading");
     }, 20_000);
+    function failMap(message: string) {
+      if (mapDisposed || mapLoadedRef.current) return;
+      mapDisposed = true;
+      window.clearTimeout(loadTimeoutId);
+      setMapInitError(message);
+      // The fallback replaces the container; release WebGL, the worker, the
+      // observer and every listener instead of leaving a hidden map running.
+      lifecycle.dispose(false);
+    }
     // A failed remote style never fires `load`, which would leave a blank
     // canvas forever. Surface it through the existing unavailable fallback,
     // but ignore transient tile errors once the style is up.
     const handleMapError = (event: maplibregl.ErrorEvent) => {
       // Once the style parses, later errors are tile/sprite noise, not a
       // blank canvas.
-      if (mapLoadedRef.current || loadFailed || map.isStyleLoaded()) return;
-      loadFailed = true;
-      window.clearTimeout(loadTimeoutId);
+      if (mapDisposed || mapLoadedRef.current || map.isStyleLoaded()) return;
       console.error("Map style failed to load", event.error);
-      setMapInitError(
+      failMap(
         event.error instanceof Error && event.error.message
           ? event.error.message
           : "Map could not load its style",
@@ -1500,7 +1591,7 @@ function useMapController({
     const amenityHandlers = (amenity: AmenityLayer) => ({
       onEnter: (event: maplibregl.MapLayerMouseEvent) => {
         const id = event.features?.[0]?.properties?.id;
-        const place = typeof id === "string" ? amenity.byId.get(id) : undefined;
+        const place = typeof id === "string" ? getAmenityPlace(amenity.type, id) : null;
         if (!place) return;
         showHoverPopup(
           event.lngLat,
@@ -1661,6 +1752,7 @@ function useMapController({
     };
 
     const handleMapLoad = () => {
+      if (mapDisposed) return;
       mapLoadedRef.current = true;
       window.clearTimeout(loadTimeoutId);
       // Retune the provider basemap so it sits under the theme's tokens.
@@ -2331,14 +2423,17 @@ function useMapController({
         // Recreation reads as three things: park areas (filled + outlined),
         // park connectors (solid island-wide paths) and trails (dashed paths
         // inside parks, from street zoom). Big parks are labelled first.
-        const parksVisibility = sensorVisibilityRef.current.parks ? "visible" : "none";
-        map.addSource("parks-data", { type: "geojson", data: filterParks(geoFilterRef.current) });
+        // Geometry is lazy: create empty sources and fill on first show.
+        const parksVisible = sensorVisibilityRef.current.parks;
+        const parksVisibility = parksVisible ? "visible" : "none";
+        const initialParks = parksVisible ? parksRef.current : null;
+        map.addSource("parks-data", { type: "geojson", data: filterParks(geoFilterRef.current, initialParks) });
         map.addLayer({ id: "parks-fill-layer", type: "fill", source: "parks-data", filter: ["==", ["get", "kind"], "park"], layout: { visibility: parksVisibility }, paint: { "fill-color": MAP_COLORS.park, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.24, 15, 0.14] } });
         map.addLayer({ id: "parks-outline-layer", type: "line", source: "parks-data", filter: ["==", ["get", "kind"], "park"], layout: { visibility: parksVisibility }, paint: { "line-color": MAP_COLORS.park, "line-width": 0.8, "line-opacity": 0.6 } });
         map.addLayer({ id: "trails-lines-layer", type: "line", source: "parks-data", minzoom: 12, filter: ["==", ["get", "kind"], "trail"], layout: { visibility: parksVisibility, "line-cap": "round", "line-join": "round" }, paint: { "line-color": MAP_COLORS.trail, "line-width": 1.2, "line-opacity": 0.85, "line-dasharray": [1.6, 1.4] } });
         map.addLayer({ id: "pcn-casing-layer", type: "line", source: "parks-data", filter: ["==", ["get", "kind"], "pcn"], layout: { visibility: parksVisibility, "line-cap": "round", "line-join": "round" }, paint: { "line-color": MAP_COLORS.paper, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 15, 5], "line-opacity": 0.7 } });
         map.addLayer({ id: "pcn-lines-layer", type: "line", source: "parks-data", filter: ["==", ["get", "kind"], "pcn"], layout: { visibility: parksVisibility, "line-cap": "round", "line-join": "round" }, paint: { "line-color": MAP_COLORS.parkConnector, "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.6, 15, 3] } });
-        map.addSource("park-labels", { type: "geojson", data: filterPointFeatures(PARK_LABELS_GEOJSON, geoFilterRef.current) });
+        map.addSource("park-labels", { type: "geojson", data: filterPointFeatures(initialParks?.labels ?? EMPTY_PARK_LABELS, geoFilterRef.current) });
         map.addLayer({ id: "parks-label-layer", type: "symbol", source: "park-labels", minzoom: 10.5, layout: {
           visibility: parksVisibility,
           // Only parks of 40 ha+ until street zoom, so the island view isn't a wall of names.
@@ -2627,15 +2722,21 @@ function useMapController({
           registerLayerMouseListener(map, "mouseleave", "taxis-clusters-layer", handleInteractiveLayerLeave),
         );
         // Amenities are added in registry order, so later entries draw on top.
+        // Only a visible layer is seeded; hidden layers get an empty source and
+        // are filled the first time they are shown.
         for (const amenity of AMENITY_LAYERS) {
           const sourceId = `${amenity.layer}-data`;
           const pointLayerId = `${amenity.layer}-point-layer`;
-          const visibility = sensorVisibilityRef.current[amenity.layer] ? "visible" : "none";
+          const visible = sensorVisibilityRef.current[amenity.layer];
+          const visibility = visible ? "visible" : "none";
           const color: maplibregl.DataDrivenPropertyValueSpecification<string> = ["case", ["get", "muted"], MAP_COLORS.muted, amenity.color];
           // Dense layers start later and smaller so they do not flood the map.
           const pointsFrom = amenity.minZoom?.points;
           const { onEnter, onClick } = amenityHandlers(amenity);
-          map.addSource(sourceId, { type: "geojson", data: buildAmenityGeoJson(amenity, amenityFiltersRef.current, geoFilterRef.current) });
+          const initialData = visible && getAmenityPlaces(amenity.type)
+            ? buildAmenityGeoJson(amenity, amenityFiltersRef.current, geoFilterRef.current)
+            : EMPTY_FEATURE_COLLECTION;
+          map.addSource(sourceId, { type: "geojson", data: initialData });
           map.addLayer({ id: pointLayerId, type: "circle", source: sourceId, ...(pointsFrom === undefined ? {} : { minzoom: pointsFrom }), layout: { visibility }, paint: {
             "circle-color": color,
             "circle-radius": pointsFrom === undefined ? ["interpolate", ["linear"], ["zoom"], 10, 3.5, 15, 7] : ["interpolate", ["linear"], ["zoom"], pointsFrom, 2.5, 15, 5.5],
@@ -2824,6 +2925,10 @@ function useMapController({
       applyMrtRouteFocus(map, mrtRouteSegmentsRef.current, sensorVisibilityRef.current.mrt);
       // The layer did not exist when the disruption effect last ran.
       applyDisruptedLineColors(map, disruptedMrtLinesRef.current, MAP_COLORS);
+      // Replay commands that arrived before the style was ready. Both helpers
+      // ignore work already done, so a theme remount keeps the user's camera.
+      applySearchTarget(map, searchTargetRef.current);
+      fitBusRouteOnce(map, busRouteOverlayRef.current);
       // Every source above was just seeded from the current refs, so anything
       // deferred while the style was loading is no longer stale.
       dirtyAmenityLayersRef.current.clear();
@@ -2876,7 +2981,13 @@ function useMapController({
 
     mapRef.current = map;
 
-    return () => {
+    lifecycle.registerCleanup((captureCamera: boolean) => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      mapDisposed = true;
+      // A loaded map carries its honoured targets to a theme remount; a
+      // throwaway or failed one (not loaded) discards them.
+      appliedSearchTargets.dispose(map, mapLoadedRef.current);
       compactMedia?.removeEventListener("change", syncCompactZoomRanges);
       removeMapLoadListener();
       window.clearTimeout(loadTimeoutId);
@@ -2889,15 +3000,19 @@ function useMapController({
       }
       hoverPopupRef.current?.remove();
       hoverPopupRef.current = null;
-      carriedCamera = {
-        center: [map.getCenter().lng, map.getCenter().lat],
-        zoom: map.getZoom(),
-        bearing: map.getBearing(),
-        pitch: map.getPitch(),
-      };
+      if (captureCamera) {
+        carriedCamera = {
+          center: [map.getCenter().lng, map.getCenter().lat],
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        };
+      }
       map.remove();
       mapRef.current = null;
-    };
+    });
+
+    return () => lifecycle.dispose(true);
   }, [busStopsRef, busStopLookupRef, camerasRef, carparksRef, evChargersRef, flightsRef, heatStressRef, incidentsRef, trafficSpeedsRef, windRef, MAP_COLORS, theme, busStopOpacity]);
 
   useEffect(() => {
@@ -3041,7 +3156,7 @@ function useMapController({
       | maplibregl.GeoJSONSource
       | undefined;
     labelSource?.setData(buildRainLabelsGeoJson(rainOverlay, geoFilterRef.current));
-  }, [rainOverlay]);
+  }, [rainOverlay, forecastGeometry.map]);
 
   return { containerRef, mapInitError };
 }

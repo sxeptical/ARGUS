@@ -232,6 +232,23 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* SVG group buttons in the rain minimap; outline covers the whole group and
+   the stroke change keeps the selected area obvious where outline support is
+   limited. */
+.rain-minimap-dot:focus,
+.rain-minimap-dot:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+.rain-minimap-dot:focus > path,
+.rain-minimap-dot:focus > circle,
+.rain-minimap-dot:focus-visible > path,
+.rain-minimap-dot:focus-visible > circle {
+  stroke: var(--color-ink);
+  stroke-width: 2.2;
+}
+
 ::selection {
   background: var(--color-accent);
   color: var(--color-paper);

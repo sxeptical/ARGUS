@@ -2,6 +2,7 @@ import type { SourceStatus } from "@/app/hooks/use-dashboard-sources";
 import TerminalPanel from "@/app/components/TerminalPanel";
 import { MiniTrend, summarizeValues } from "@/app/components/trend";
 import { usePersistentState } from "@/app/hooks/use-persistent-state";
+import { useForecastGeometry } from "@/app/hooks/use-forecast-geometry";
 import {
   PM25_BANDS,
   PSI_BANDS,
@@ -18,7 +19,14 @@ import {
   geoFilterToMinimapEllipse,
   MINIMAP_HEIGHT,
   MINIMAP_WIDTH,
+  minimapAreaStatusLabel,
+  minimapDotOpacities,
+  missingRainFeedsNote,
+  quietRainSummary,
+  radiusGatedTone,
+  radiusGeometryStatusText,
   type MinimapAreaDot,
+  type RainRadiusGeometryState,
 } from "@/lib/rain-map";
 import { isThunderyForecast } from "@/lib/rain-outlook";
 import { HEAVY_RAIN_MM, LIGHTNING_NEAR_M } from "@/lib/weather-alerts";
@@ -41,6 +49,7 @@ import type {
   RegionalAirReadings,
   WeatherAlerts,
   WeatherData,
+  WeatherFeed,
   WeatherHistoryPoint,
 } from "@/types";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -69,6 +78,17 @@ const TONE_CLASSES: Record<AirQualityTone, string> = {
   warning: "text-warning",
   danger: "text-danger",
   muted: "text-muted",
+};
+
+const WEATHER_FEED_LABEL: Record<WeatherFeed, string> = {
+  forecast: "forecast",
+  psi: "PSI",
+  temperature: "temperature",
+  humidity: "humidity",
+  uv: "UV",
+  pm25: "PM2.5",
+  fourDay: "4-day forecast",
+  twentyFourHour: "24-hour forecast",
 };
 
 type BadgeColor = keyof typeof ACTIVE_METRIC_BADGE_CLASSES;
@@ -144,11 +164,18 @@ export default function WeatherPanel({
     parseStoredBoolean,
   );
   const [rainExpanded, setRainExpanded] = useState(false);
+  const forecastGeometry = useForecastGeometry();
 
-  const rainMapData = useMemo(
-    () => buildRainMapData(rainWindow, storms, weather.rainOutlook, geoFilter),
-    [rainWindow, storms, weather.rainOutlook, geoFilter],
-  );
+  const geometryStatus = forecastGeometry.status;
+  const geometryMap = forecastGeometry.map;
+  const rainMapData = useMemo(() => {
+    // Recompute when the forecast geometry lands so radius-scoped results
+    // switch from gated (label points) to the polygon results.
+    return buildRainMapData(rainWindow, storms, weather.rainOutlook, geoFilter, {
+      status: geometryStatus,
+      map: geometryMap,
+    });
+  }, [rainWindow, storms, weather.rainOutlook, geoFilter, geometryStatus, geometryMap]);
   const showRainOnMap = rainExpanded || rainPinned;
 
   useEffect(() => {
@@ -197,9 +224,15 @@ export default function WeatherPanel({
         : weather.uvStatus === "High" || weather.uvStatus === "Very High"
           ? "text-danger"
           : "text-muted";
-  const rainSummary = summarizeRainRow(storms, weather.rainOutlook, geoFilter);
+  const rainSummary = summarizeRainRow(
+    storms,
+    weather.rainOutlook,
+    geoFilter,
+    rainMapData.radiusGeometry,
+  );
   const uvValue =
     weather.uv === null ? "—" : `${weather.uv} (${weather.uvStatus})`;
+  const missingFeeds = weather.missingFeeds ?? [];
 
   return (
     <TerminalPanel
@@ -209,6 +242,16 @@ export default function WeatherPanel({
       contentClassName="min-h-40 xl:min-h-0"
     >
       <div className="space-y-2">
+        {missingFeeds.length > 0 ? (
+          <div
+            role="status"
+            className="border border-warning/40 bg-warning/8 px-2 py-1.5 text-[10px] leading-relaxed text-warning"
+          >
+            Unavailable from NEA:{" "}
+            {missingFeeds.map((feed) => WEATHER_FEED_LABEL[feed]).join(", ")}.
+            Other readings are current.
+          </div>
+        ) : null}
         <ExpandableRow
           label="Temperature"
           value={formatMetric(weather.temperature, "°C")}
@@ -238,6 +281,8 @@ export default function WeatherPanel({
             dots={rainMapData.dots}
             activeCount={rainMapData.active.length}
             inRadiusCount={rainMapData.inRadiusCount}
+            available={rainMapData.available}
+            radiusGeometry={rainMapData.radiusGeometry}
             pinned={rainPinned}
             onTogglePin={() => setRainPinned((prev) => !prev)}
             onFocusLocation={onFocusLocation}
@@ -596,7 +641,12 @@ function summarizeRainRow(
   storms: WeatherAlerts,
   outlook: RainOutlook,
   geoFilter?: GeoFilter | null,
+  radiusGeometry: RainRadiusGeometryState | null = null,
 ): { text: string; tone: AirQualityTone } {
+  // With a radius, scoped counts (and "Dry" when none are found) are only
+  // trustworthy once the forecast-area polygons are known.
+  const gateText = radiusGeometryStatusText(radiusGeometry);
+  if (gateText) return { text: gateText, tone: "muted" };
   const { rain, lightning } = storms;
   const heavyAreas = rain ? filterAreaNamesByGeoFilter(rain.heavyAreas, geoFilter) : [];
   const rainingAreas = rain ? filterAreaNamesByGeoFilter(rain.rainingAreas, geoFilter) : [];
@@ -625,9 +675,7 @@ function summarizeRainRow(
     );
     tone = lightning.groundStrikes > 0 ? "danger" : "warning";
   }
-  if (parts.length > 0) {
-    return { text: parts.join(" · "), tone };
-  }
+
   const next = outlook.nextTwoHours;
   if (next) {
     const scopedNext = geoFilter
@@ -636,17 +684,28 @@ function summarizeRainRow(
         )
       : next.rain;
     if (scopedNext.length > 0) {
-      return {
-        text: geoFilter
+      parts.push(
+        geoFilter
           ? `2h · ${plural(scopedNext.length, "area")}`
           : `2h · ${scopedNext.length}/${next.areaCount} areas`,
-        tone: scopedNext.some((entry) => isThunderyForecast(entry.forecast)) ? "warning" : "muted",
-      };
+      );
+      if (scopedNext.some((entry) => isThunderyForecast(entry.forecast))) {
+        tone = "warning";
+      }
     }
-    return { text: "Dry", tone: "muted" };
   }
-  if (rain) return { text: "Dry", tone: "muted" };
-  return { text: "—", tone: "muted" };
+
+  const available = {
+    rain: Boolean(rain),
+    lightning: Boolean(lightning),
+    outlook: Boolean(next),
+  };
+  if (parts.length === 0) return { text: quietRainSummary(available), tone: "muted" };
+  const missingNote = missingRainFeedsNote(available);
+  return {
+    text: missingNote ? `${parts.join(" · ")} · ${missingNote}` : parts.join(" · "),
+    tone,
+  };
 }
 
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -713,11 +772,15 @@ function SingaporeRainMinimap({
   rainWindow,
   dots,
   geoFilter,
+  available,
+  radiusGeometry,
   onFocusLocation,
 }: {
   rainWindow: RainMapWindow;
   dots: ReadonlyArray<MinimapAreaDot>;
   geoFilter?: GeoFilter | null;
+  available: { readonly rain: boolean; readonly lightning: boolean; readonly outlook: boolean };
+  radiusGeometry: RainRadiusGeometryState | null;
   onFocusLocation?: (target: { lat: number; lng: number; zoom: number }) => void;
 }) {
   const [hoveredDot, setHoveredDot] = useState<MinimapAreaDot | null>(null);
@@ -740,32 +803,21 @@ function SingaporeRainMinimap({
       <svg
         viewBox={`0 0 ${MINIMAP_WIDTH} ${MINIMAP_HEIGHT}`}
         className="block h-auto w-full select-none"
-        role="img"
+        role="group"
         aria-label={`Singapore ${rainWindow === "now" ? "live rain and lightning" : "2-hour rain forecast"} minimap`}
         onMouseLeave={() => setHoveredDot(null)}
       >
         {orderedDots.map((dot) => {
           const isHovered = hoveredDot?.name === dot.name;
           const color = dot.active ? RAIN_DOT_COLOR[dot.active.tone] : "var(--color-muted)";
-          const label = !dot.inRadius
-            ? `${dot.name}: Outside radius`
-            : dot.active
-              ? `${dot.name}: ${dot.active.label}`
-              : `${dot.name}: Dry`;
+          const label = `${dot.name}: ${minimapAreaStatusLabel(dot, rainWindow, available, radiusGeometry)}`;
           const fill = dot.active ? color : "var(--color-surface-raised)";
-          const fillOpacity = !dot.inRadius
-            ? 0.35
-            : dot.active
-              ? dot.active.tone === "danger"
-                ? 0.34
-                : 0.26
-              : 1;
+          const { fillOpacity, strokeOpacity } = minimapDotOpacities(dot, isHovered);
           const stroke = isHovered
             ? "var(--color-ink)"
             : dot.active
               ? color
               : "var(--color-line)";
-          const strokeOpacity = !dot.inRadius && !isHovered ? 0.35 : 1;
           const strokeWidth = isHovered
             ? 1.3
             : dot.active
@@ -779,7 +831,7 @@ function SingaporeRainMinimap({
               role="button"
               tabIndex={0}
               aria-label={label}
-              className={onFocusLocation ? "cursor-pointer outline-none" : "outline-none"}
+              className={`rain-minimap-dot ${onFocusLocation ? "cursor-pointer outline-none" : "outline-none"}`}
               onMouseEnter={() => setHoveredDot(dot)}
               onFocus={() => setHoveredDot(dot)}
               onBlur={() => setHoveredDot((cur) => (cur?.name === dot.name ? null : cur))}
@@ -838,16 +890,14 @@ function SingaporeRainMinimap({
             <span className="text-muted"> · </span>
             <span
               className={
-                !hoveredDot.inRadius
+                hoveredDot.inRadius === false
                   ? "text-muted"
                   : hoveredDot.active
                     ? RAIN_TEXT_CLASS[hoveredDot.active.tone]
                     : "text-muted"
               }
             >
-              {!hoveredDot.inRadius
-                ? "Outside radius"
-                : (hoveredDot.active?.label ?? "Dry")}
+              {minimapAreaStatusLabel(hoveredDot, rainWindow, available, radiusGeometry)}
             </span>
           </div>
         ) : (
@@ -900,6 +950,8 @@ function RainLightningDetail({
   dots,
   activeCount,
   inRadiusCount,
+  available,
+  radiusGeometry,
   pinned,
   onTogglePin,
   onFocusLocation,
@@ -911,7 +963,9 @@ function RainLightningDetail({
   geoFilter?: GeoFilter | null;
   dots: ReadonlyArray<MinimapAreaDot>;
   activeCount: number;
-  inRadiusCount: number;
+  inRadiusCount: number | null;
+  available: { readonly rain: boolean; readonly lightning: boolean; readonly outlook: boolean };
+  radiusGeometry: RainRadiusGeometryState | null;
   pinned: boolean;
   onTogglePin: () => void;
   onFocusLocation?: (target: { lat: number; lng: number; zoom: number }) => void;
@@ -921,77 +975,119 @@ function RainLightningDetail({
   const scopedRaining = rain ? filterAreaNamesByGeoFilter(rain.rainingAreas, geoFilter) : [];
   const scopedLightning = lightning ? filterAreaNamesByGeoFilter(lightning.areas, geoFilter) : [];
 
-  const rainTone: AirQualityTone =
+  // Radius-scoped values below are label-point guesses until the forecast
+  // geometry is known; never present them as Dry/counts while gated.
+  const gateText = radiusGeometryStatusText(radiusGeometry);
+  const rainTone: AirQualityTone = radiusGatedTone(
     scopedHeavy.length > 0
       ? "warning"
       : scopedRaining.length > 0
         ? "success"
-        : "muted";
+        : "muted",
+    radiusGeometry,
+  );
   const rainValue = !rain
     ? "—"
-    : geoFilter
-      ? scopedHeavy.length > 0
-        ? "Heavy"
-        : scopedRaining.length > 0
-          ? "Rain"
-          : "Dry"
-      : scopedHeavy.length > 0
-        ? `${rain.peakMm} mm`
-        : rain.rainingStations > 0
-          ? `${rain.maxMm} mm`
-          : "Dry";
+    : gateText
+      ? radiusGeometry === "loading"
+        ? "Loading"
+        : "Unavailable"
+      : geoFilter
+        ? scopedHeavy.length > 0
+          ? "Heavy"
+          : scopedRaining.length > 0
+            ? "Rain"
+            : "Dry"
+        : scopedHeavy.length > 0
+          ? `${rain.peakMm} mm`
+          : rain.rainingStations > 0
+            ? `${rain.maxMm} mm`
+            : "Dry";
   const rainAreaCount = new Set([...scopedHeavy, ...scopedRaining]).size;
   const rainSub = !rain
     ? "Unavailable"
-    : geoFilter
-      ? rainAreaCount > 0
-        ? `${plural(rainAreaCount, "area")} in radius`
-        : "in radius"
-      : `${rain.rainingStations}/${rain.stationCount} gauges`;
+    : gateText
+      ? "for radius"
+      : geoFilter
+        ? rainAreaCount > 0
+          ? `${plural(rainAreaCount, "area")} in radius`
+          : "in radius"
+        : `${rain.rainingStations}/${rain.stationCount} gauges`;
 
   const hasScopedLightning = Boolean(lightning && lightning.strikes > 0 && scopedLightning.length > 0);
-  const lightningTone: AirQualityTone = hasScopedLightning
-    ? lightning!.groundStrikes > 0
-      ? "danger"
-      : "warning"
-    : "muted";
+  const lightningTone: AirQualityTone = radiusGatedTone(
+    hasScopedLightning
+      ? lightning!.groundStrikes > 0
+        ? "danger"
+        : "warning"
+      : "muted",
+    radiusGeometry,
+  );
   const lightningValue = !lightning
     ? "—"
-    : geoFilter
-      ? hasScopedLightning
-        ? "Active"
-        : "None"
-      : lightning.strikes > 0
-        ? `${lightning.strikes}`
-        : "None";
+    : gateText
+      ? radiusGeometry === "loading"
+        ? "Loading"
+        : "Unavailable"
+      : geoFilter
+        ? hasScopedLightning
+          ? "Active"
+          : "None"
+        : lightning.strikes > 0
+          ? `${lightning.strikes}`
+          : "None";
   const lightningSub = !lightning
     ? "Unavailable"
-    : geoFilter
-      ? hasScopedLightning
-        ? `${plural(scopedLightning.length, "area")} in radius`
-        : "in radius"
-      : lightning.strikes > 0
-        ? `${lightning.groundStrikes} ground${lightning.lastStrikeAt ? ` · ${formatSgTime(lightning.lastStrikeAt)}` : ""}`
-        : `<${LIGHTNING_NEAR_M / 1000} km`;
+    : gateText
+      ? "for radius"
+      : geoFilter
+        ? hasScopedLightning
+          ? `${plural(scopedLightning.length, "area")} in radius`
+          : "in radius"
+        : lightning.strikes > 0
+          ? `${lightning.groundStrikes} ground${lightning.lastStrikeAt ? ` · ${formatSgTime(lightning.lastStrikeAt)}` : ""}`
+          : `<${LIGHTNING_NEAR_M / 1000} km`;
 
   const next = outlook.nextTwoHours;
-  const mapSummary = geoFilter
-    ? (rainWindow === "now" && !rain && !lightning) || (rainWindow === "2h" && !next)
+  const missingCurrent = [
+    ...(available.rain ? [] : ["rain"]),
+    ...(available.lightning ? [] : ["lightning"]),
+  ];
+  let mapSummary: string;
+  if (gateText) {
+    mapSummary = gateText;
+  } else if (rainWindow === "2h") {
+    mapSummary = !available.outlook
       ? "Unavailable"
       : activeCount > 0
-        ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
-        : `Clear · ${formatRadius(geoFilter.radiusM)}`
-    : rainWindow === "now"
-      ? !rain && !lightning
-        ? "Unavailable"
+        ? geoFilter
+          ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
+          : `${plural(activeCount, "active area")}`
+        : geoFilter
+          ? `Dry · ${formatRadius(geoFilter.radiusM)}`
+          : "Dry";
+  } else if (!available.rain && !available.lightning) {
+    mapSummary = "Unavailable";
+  } else {
+    const base =
+      activeCount > 0
+        ? geoFilter
+          ? `${activeCount}/${inRadiusCount} in ${formatRadius(geoFilter.radiusM)}`
+          : `${plural(activeCount, "active area")}`
+        : geoFilter
+          ? "No areas in radius"
+          : available.rain
+            ? "No rain"
+            : "No lightning";
+    mapSummary =
+      missingCurrent.length > 0
+        ? `${base} · ${missingCurrent.join(" & ")} unavailable`
         : activeCount > 0
-          ? `${plural(activeCount, "active area")}`
-          : "All clear"
-      : !next
-        ? "Unavailable"
-        : next.rain.length === 0
-          ? "Dry"
-          : `${next.rain.length}/${next.areaCount} areas`;
+          ? base
+          : geoFilter
+            ? `Clear · ${formatRadius(geoFilter.radiusM)}`
+            : "All clear";
+  }
 
   const windowRangeTitle =
     rainWindow === "2h" && next?.validFrom && next.validTo
@@ -1086,6 +1182,8 @@ function RainLightningDetail({
           rainWindow={rainWindow}
           dots={dots}
           geoFilter={geoFilter}
+          available={available}
+          radiusGeometry={radiusGeometry}
           onFocusLocation={onFocusLocation}
         />
       </div>

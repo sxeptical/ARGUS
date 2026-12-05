@@ -1,4 +1,3 @@
-import hotelsData from "@/public/hotels.json";
 import { isAddressedPlace, isPhotoList } from "@/lib/bundle-validation";
 import type { Hotel } from "@/types";
 
@@ -18,6 +17,3 @@ export function validateHotelsBundle(value: unknown): value is Hotel[] {
 // Built by scripts/fetch-hotels.mjs; see that script for sources/licences.
 // It intentionally omits KEEPERNAME (licensee personal names) and HYPERLINK
 // (an email/contact string, not a website URL).
-if (!validateHotelsBundle(hotelsData))
-  throw new Error("Invalid hotels bundle");
-export const HOTELS: Hotel[] = hotelsData;

@@ -7,6 +7,7 @@ import {
   selectNotifiable,
 } from "@/lib/notifications";
 import type { SignalRow } from "@/lib/signals";
+import { parseSeenSignals } from "@/lib/ui-preferences";
 
 const signal = (
   id: string,
@@ -21,6 +22,23 @@ describe("diffSignals", () => {
     const { fresh, seen } = diffSignals({}, [signal("a"), signal("b")], ALL_LOADED);
     expect(fresh).toEqual([]);
     expect(seen.road).toEqual(["a", "b"]);
+  });
+
+  test("migrating old road ids does not alert on every active incident", () => {
+    const migrated = parseSeenSignals({
+      rail: ["r"],
+      road: ["0123456789abcdef"],
+    });
+    const { fresh, seen } = diffSignals(
+      migrated ?? {},
+      [signal("r", "rail"), signal("new-road")],
+      ALL_LOADED,
+    );
+
+    // Road is baselined once on the new id format; the seen rail id survives.
+    expect(fresh).toEqual([]);
+    expect(seen.rail).toEqual(["r"]);
+    expect(seen.road).toEqual(["new-road"]);
   });
 
   test("reports only signals missing from the last check", () => {

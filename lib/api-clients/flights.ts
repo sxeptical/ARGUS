@@ -6,7 +6,8 @@
 import { cache } from "@/lib/cache";
 import { ExternalApiError } from "@/lib/errors";
 import { airlineFromCallsign } from "@/lib/flights";
-import { getFlightRoute } from "./flight-route";
+import { getFlightRoute, MAX_CONCURRENT_ROUTE_LOOKUPS } from "./flight-route";
+import { runAfterResponse } from "@/lib/after-response";
 import {
   AirplanesLiveResponseSchema,
   AviationStackResponseSchema,
@@ -28,6 +29,20 @@ const FLIGHT_TIMEOUT_MS = 6_000;
 const FLIGHTS_CACHE_TTL_MS = 15_000;
 const FLIGHTS_FALLBACK_KEY = "flights-sg-fallback";
 const FLIGHTS_FALLBACK_MAX_AGE_MS = 10 * 60 * 1000;
+/**
+ * A budget-truncated snapshot is no-store at the CDN but still lives in the
+ * server cache for one client poll (15 s) plus the 5 s stale window, so a
+ * 15 s poll is served from memory while the slow refresh runs in the
+ * background. Worst-case memory age is 20 s, inside the documented 25 s.
+ */
+const FLIGHTS_PARTIAL_CACHE_TTL_MS = 15_000;
+
+/** Arrays returned before enrichment finished; invisible to JSON. */
+const partialFlightSnapshots = new WeakSet<ReadonlyArray<FlightState>>();
+
+export const isPartialFlightSnapshot = (
+  flights: ReadonlyArray<FlightState>,
+): boolean => partialFlightSnapshots.has(flights);
 const FEET_TO_METERS = 0.3048;
 const KNOTS_TO_MPS = 0.514444;
 const FPM_TO_MPS = 0.00508;
@@ -208,6 +223,8 @@ const toFlightStateFromAirplanesLive = (
 const fetchFlightsFromAdsbV2 = async (
   service: string,
   baseUrl: string,
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
 ): Promise<FlightState[]> => {
   const url = `${baseUrl}/point/${CHANGI_COORDS.lat}/${CHANGI_COORDS.lon}/${ADSB_RADIUS_NM}`;
   const response = await httpGetJson(
@@ -215,7 +232,8 @@ const fetchFlightsFromAdsbV2 = async (
     url,
     { Accept: "application/json" },
     AirplanesLiveResponseSchema,
-    FLIGHT_TIMEOUT_MS,
+    timeoutMs,
+    signal,
   );
   const nowMs = Number.isFinite(response.now) ? (response.now as number) : null;
   const deduped = new Map<string, FlightState>();
@@ -317,6 +335,8 @@ const toFlightStateFromAviationStack = (
 const fetchAviationStackEndpoint = async (
   apiKey: string,
   filter: Record<string, string>,
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
 ): Promise<AviationStackFlight[]> => {
   const params = new URLSearchParams({
     access_key: apiKey,
@@ -328,7 +348,8 @@ const fetchAviationStackEndpoint = async (
     `${AVIATIONSTACK_BASE_URL}/flights?${params.toString()}`,
     { Accept: "application/json" },
     AviationStackResponseSchema,
-    FLIGHT_TIMEOUT_MS,
+    timeoutMs,
+    signal,
   );
   if (response.error) {
     throw new ExternalApiError({
@@ -342,7 +363,10 @@ const fetchAviationStackEndpoint = async (
   return response.data ?? [];
 };
 
-const fetchFlightsFromAviationStack = async (): Promise<FlightState[]> => {
+const fetchFlightsFromAviationStack = async (
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
+): Promise<FlightState[]> => {
   const apiKey = getAviationStackApiKey();
   // Endpoints fail independently; only all of them failing is an error.
   const filters: Array<Record<string, string>> = [
@@ -352,7 +376,9 @@ const fetchFlightsFromAviationStack = async (): Promise<FlightState[]> => {
     { arr_icao: "WSSL" },
   ];
   const batches = await Promise.allSettled(
-    filters.map((filter) => fetchAviationStackEndpoint(apiKey, filter)),
+    filters.map((filter) =>
+      fetchAviationStackEndpoint(apiKey, filter, signal, timeoutMs),
+    ),
   );
 
   const succeeded = batches.flatMap((batch) =>
@@ -431,7 +457,10 @@ const toFlightStateFromOpenSky = (
   };
 };
 
-const fetchFlightsFromOpenSky = async (): Promise<FlightState[]> => {
+const fetchFlightsFromOpenSky = async (
+  signal?: AbortSignal,
+  timeoutMs: number = FLIGHT_TIMEOUT_MS,
+): Promise<FlightState[]> => {
   const params = new URLSearchParams({
     lamin: String(SG_BOUNDS.lamin),
     lomin: String(SG_BOUNDS.lomin),
@@ -445,7 +474,8 @@ const fetchFlightsFromOpenSky = async (): Promise<FlightState[]> => {
     `${OPENSKY_BASE_URL}/states/all?${params.toString()}`,
     { Accept: "application/json" },
     OpenSkyResponseSchema,
-    FLIGHT_TIMEOUT_MS,
+    timeoutMs,
+    signal,
   );
   return (response.states ?? [])
     .map((row) => toFlightStateFromOpenSky(row))
@@ -468,114 +498,277 @@ const formatRouteEndpoint = (
  * Keep only flights inbound to or outbound from Singapore (Changi / Seletar).
  * Uses cached callsign route lookups when available to reject cruising
  * overflights (e.g. SUB -> KUL) and confirm true SIN/XSP arrivals/departures.
+ *
+ * Route lookups run through the same shared limiter as all other flight-route
+ * work. The budget starts when the flight producer starts and bounds the
+ * whole producer — provider chain plus enrichment — so a response always
+ * lands inside the dashboard's 15 s client timeout (and the 20 s route
+ * deadline), with margin for network and serialisation after the cut.
  */
-const filterToSingaporeInboundOutbound = async (
-  flights: FlightState[],
-  signal?: AbortSignal,
-): Promise<FlightState[]> => {
-  const checked = await Promise.all(
-    flights.map(async (flight): Promise<FlightState | null> => {
-      // Flights already tagged with departure/arrival airports (e.g. AviationStack).
-      if (flight.departureAirport || flight.arrivalAirport) {
-        return flight.direction === "inbound" || flight.direction === "outbound"
-          ? flight
-          : null;
-      }
+export const FLIGHT_ROUTE_LOOKUP_CONCURRENCY = MAX_CONCURRENT_ROUTE_LOOKUPS;
+export const FLIGHT_PRODUCER_BUDGET_MS = 13_000;
 
-      const route =
-        flight.callsign && /^[A-Za-z0-9-]{2,12}$/.test(flight.callsign)
-          ? await getFlightRoute(flight.callsign, signal).catch(() => null)
-          : null;
-
-      if (route && (route.origin || route.destination)) {
-        const originIsSg = isSingaporeAirport(
-          route.origin?.icao,
-          route.origin?.iata,
-        );
-        const destIsSg = isSingaporeAirport(
-          route.destination?.icao,
-          route.destination?.iata,
-        );
-        if (destIsSg && !originIsSg) {
-          return {
-            ...flight,
-            direction: "inbound",
-            operator: route.airline ?? flight.operator ?? null,
-            originCountry: route.airline ?? flight.originCountry,
-            departureAirport: formatRouteEndpoint(route.origin),
-            arrivalAirport: formatRouteEndpoint(route.destination),
-          };
-        }
-        if (originIsSg && !destIsSg) {
-          return {
-            ...flight,
-            direction: "outbound",
-            operator: route.airline ?? flight.operator ?? null,
-            originCountry: route.airline ?? flight.originCountry,
-            departureAirport: formatRouteEndpoint(route.origin),
-            arrivalAirport: formatRouteEndpoint(route.destination),
-          };
-        }
-        // Confirmed non-Singapore route (overflight) or SG-to-SG hop.
-        return null;
-      }
-
-      // Unlisted callsign: drop crossing tracks and high-altitude overflights.
-      if (flight.direction === "transit") return null;
-      if (
-        flight.altitude !== null &&
-        flight.altitude > MAX_UNVERIFIED_ALTITUDE_M
-      ) {
-        return null;
-      }
-      return flight;
-    }),
-  );
-
-  return checked.filter((flight): flight is FlightState => flight !== null);
+/** The pre-route classification: drop crossings and high-altitude overflights. */
+const classifyWithoutRoute = (flight: FlightState): FlightState | null => {
+  if (flight.direction === "transit") return null;
+  if (
+    flight.altitude !== null &&
+    flight.altitude > MAX_UNVERIFIED_ALTITUDE_M
+  ) {
+    return null;
+  }
+  return flight;
 };
 
-export const getFlights = (signal?: AbortSignal): Promise<FlightState[]> =>
+const finalizeFilteredFlights = (
+  results: ReadonlyArray<FlightState | null | undefined>,
+  partial: boolean,
+): FlightState[] => {
+  const filtered = results.filter(
+    (flight): flight is FlightState => flight !== null && flight !== undefined,
+  );
+  if (partial) partialFlightSnapshots.add(filtered);
+  return filtered;
+};
+
+const enrichFlight = async (flight: FlightState): Promise<FlightState | null> => {
+  // Flights already tagged with departure/arrival airports (e.g. AviationStack).
+  if (flight.departureAirport || flight.arrivalAirport) {
+    return flight.direction === "inbound" || flight.direction === "outbound"
+      ? flight
+      : null;
+  }
+
+  const route =
+    flight.callsign && /^[A-Za-z0-9-]{2,12}$/.test(flight.callsign)
+      ? await getFlightRoute(flight.callsign, undefined, "enrichment").catch(
+          () => null,
+        )
+      : null;
+
+  if (route && (route.origin || route.destination)) {
+    const originIsSg = isSingaporeAirport(
+      route.origin?.icao,
+      route.origin?.iata,
+    );
+    const destIsSg = isSingaporeAirport(
+      route.destination?.icao,
+      route.destination?.iata,
+    );
+    if (destIsSg && !originIsSg) {
+      return {
+        ...flight,
+        direction: "inbound",
+        operator: route.airline ?? flight.operator ?? null,
+        originCountry: route.airline ?? flight.originCountry,
+        departureAirport: formatRouteEndpoint(route.origin),
+        arrivalAirport: formatRouteEndpoint(route.destination),
+      };
+    }
+    if (originIsSg && !destIsSg) {
+      return {
+        ...flight,
+        direction: "outbound",
+        operator: route.airline ?? flight.operator ?? null,
+        originCountry: route.airline ?? flight.originCountry,
+        departureAirport: formatRouteEndpoint(route.origin),
+        arrivalAirport: formatRouteEndpoint(route.destination),
+      };
+    }
+    // Confirmed non-Singapore route (overflight) or SG-to-SG hop.
+    return null;
+  }
+
+  return classifyWithoutRoute(flight);
+};
+
+export const filterToSingaporeInboundOutbound = async (
+  flights: FlightState[],
+  deadlineMs: number = Date.now() + FLIGHT_PRODUCER_BUDGET_MS,
+): Promise<FlightState[]> => {
+  if (Date.now() >= deadlineMs) {
+    return finalizeFilteredFlights(
+      flights.map(classifyWithoutRoute),
+      true,
+    );
+  }
+  if (flights.length === 0) return [];
+
+  const results = new Array<FlightState | null | undefined>(flights.length);
+  let nextIndex = 0;
+  const workers = Array.from(
+    {
+      length: Math.min(FLIGHT_ROUTE_LOOKUP_CONCURRENCY, flights.length),
+    },
+    async () => {
+      while (true) {
+        if (Date.now() >= deadlineMs) return;
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= flights.length) return;
+        results[index] = await enrichFlight(flights[index]);
+      }
+    },
+  );
+  const allWorkers = Promise.all(workers);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<false>((resolve) => {
+    timer = setTimeout(
+      () => resolve(false),
+      Math.max(0, deadlineMs - Date.now()),
+    );
+  });
+
+  let completed: boolean;
+  try {
+    completed = await Promise.race([allWorkers.then(() => true), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!completed) {
+    // Started lookups are not aborted: let them fill the route cache for the
+    // next poll, and keep the serverless invocation alive until they settle.
+    runAfterResponse(allWorkers);
+  }
+
+  return finalizeFilteredFlights(
+    flights.map((flight, index) => {
+      const result = results[index];
+      return result === undefined ? classifyWithoutRoute(flight) : result;
+    }),
+    !completed,
+  );
+};
+
+export const getFlights = (
+  signal?: AbortSignal,
+  options?: { readonly budgetMs?: number },
+): Promise<FlightState[]> =>
   cache.get(
     "flights-sg",
     FLIGHTS_CACHE_TTL_MS,
     async () => {
-      let flights = await fetchFlightsFromAdsbV2(
-        "adsb.lol",
-        ADSB_LOL_BASE_URL,
-      ).catch(emptyOnExternalApiError);
-      if (flights.length === 0) {
-        flights = await fetchFlightsFromAdsbV2(
-          "airplanes.live",
-          AIRPLANES_LIVE_BASE_URL,
-        ).catch(emptyOnExternalApiError);
-      }
-      if (flights.length === 0) {
-        flights = await fetchFlightsFromAviationStack().catch(
-          emptyOnExternalApiError,
+      const budgetMs = options?.budgetMs ?? FLIGHT_PRODUCER_BUDGET_MS;
+      const producerStartedAt = Date.now();
+      const deadlineMs = producerStartedAt + budgetMs;
+      // The budget bounds the whole producer: each provider only gets the
+      // time left, and the controller aborts whichever request is in flight
+      // when it fires so no fetch is leaked past the deadline.
+      const budgetController = new AbortController();
+      const budgetTimer = setTimeout(
+        () => budgetController.abort(),
+        Math.max(0, budgetMs),
+      );
+      const budgetCut = (): boolean =>
+        budgetController.signal.aborted || Date.now() >= deadlineMs;
+      const remainingTimeoutMs = (): number =>
+        Math.min(FLIGHT_TIMEOUT_MS, Math.max(0, deadlineMs - Date.now()));
+
+      let providerCut = false;
+      const runProvider = async (
+        fetchFlights: () => Promise<FlightState[]>,
+      ): Promise<FlightState[]> => {
+        if (budgetCut()) {
+          providerCut = true;
+          return [];
+        }
+        try {
+          return await fetchFlights();
+        } catch (error) {
+          // A cut swallows the provider failure (timeout/abort) into a
+          // partial snapshot; otherwise keep the existing behaviour.
+          if (budgetCut()) {
+            providerCut = true;
+            return [];
+          }
+          return emptyOnExternalApiError(error);
+        }
+      };
+
+      try {
+        let flights = await runProvider(() =>
+          fetchFlightsFromAdsbV2(
+            "adsb.lol",
+            ADSB_LOL_BASE_URL,
+            budgetController.signal,
+            remainingTimeoutMs(),
+          ),
         );
-      }
-      if (flights.length === 0) {
-        flights = await fetchFlightsFromOpenSky().catch(emptyOnExternalApiError);
-      }
+        if (flights.length === 0 && !budgetCut()) {
+          flights = await runProvider(() =>
+            fetchFlightsFromAdsbV2(
+              "airplanes.live",
+              AIRPLANES_LIVE_BASE_URL,
+              budgetController.signal,
+              remainingTimeoutMs(),
+            ),
+          );
+        }
+        if (flights.length === 0 && !budgetCut()) {
+          flights = await runProvider(() =>
+            fetchFlightsFromAviationStack(
+              budgetController.signal,
+              remainingTimeoutMs(),
+            ),
+          );
+        }
+        if (flights.length === 0 && !budgetCut()) {
+          flights = await runProvider(() =>
+            fetchFlightsFromOpenSky(
+              budgetController.signal,
+              remainingTimeoutMs(),
+            ),
+          );
+        }
+        if (budgetCut()) providerCut = true;
 
-      const filtered = await filterToSingaporeInboundOutbound(flights, signal);
+        const filtered = await filterToSingaporeInboundOutbound(
+          flights,
+          deadlineMs,
+        );
 
-      const sorted = filtered
-        .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))
-        .slice(0, 120);
+        // Checking the partial flag here (and adding it to `sorted` below)
+        // is what keeps a cut result out of the shared CDN cache via
+        // `cacheable` in the route, and picks the partial TTL in
+        // `ttlForValue` below instead of being cached as if complete.
+        const partial = providerCut || isPartialFlightSnapshot(filtered);
+        const sorted = filtered
+          .sort((a, b) => (b.velocity ?? 0) - (a.velocity ?? 0))
+          .slice(0, 120);
+        if (partial) partialFlightSnapshots.add(sorted);
 
-      if (sorted.length > 0) {
-        cache.set(FLIGHTS_FALLBACK_KEY, sorted);
-        return sorted;
-      }
+        if (sorted.length > 0 && !partial) {
+          cache.set(FLIGHTS_FALLBACK_KEY, sorted);
+        }
+        if (sorted.length > 0) return sorted;
 
-      return (
-        cache.peek<FlightState[]>(
+        const fallback = cache.peek<FlightState[]>(
           FLIGHTS_FALLBACK_KEY,
           FLIGHTS_FALLBACK_MAX_AGE_MS,
-        ) ?? []
-      );
+        );
+        if (!fallback) {
+          if (!partial) return [];
+          const marked: FlightState[] = [];
+          partialFlightSnapshots.add(marked);
+          return marked;
+        }
+        if (!partial) return fallback;
+        // A budget-truncated poll can still show yesterday's complete snapshot,
+        // but the response must not be shared or overwrite the fallback.
+        const marked = [...fallback];
+        partialFlightSnapshots.add(marked);
+        return marked;
+      } finally {
+        clearTimeout(budgetTimer);
+      }
     },
-    { signal },
+    {
+      signal,
+      staleWhileRevalidateMs: 5_000,
+      ttlForValue: (data) =>
+        isPartialFlightSnapshot(data)
+          ? FLIGHTS_PARTIAL_CACHE_TTL_MS
+          : FLIGHTS_CACHE_TTL_MS,
+    },
   );

@@ -1,4 +1,17 @@
 import type { NextConfig } from "next";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Next 16 transpiles next.config.ts to CommonJS (its SWC config loader
+// evaluates the compiled module from the config directory, so __dirname is
+// that directory; Bun likewise provides __dirname). If this file is ever
+// loaded as native ESM instead, __dirname is undefined and import.meta.url
+// identifies the real config location. Either way the loader below must not
+// depend on process.cwd(), which need not be the project root.
+const configDir =
+  typeof __dirname !== "undefined"
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
 
 // Content-Security-Policy is set per request in proxy.ts (nonce-based, so Next
 // can nonce its inline bootstrap scripts). The other headers below are static
@@ -16,7 +29,9 @@ const securityHeaders = [
   },
   {
     key: "Permissions-Policy",
-    value: "geolocation=(), microphone=(), camera=()",
+    // The map's GeolocateControl asks the browser for same-origin
+    // geolocation; everything else stays disabled.
+    value: "geolocation=(self), microphone=(), camera=()",
   },
 ];
 
@@ -30,6 +45,21 @@ const nextConfig: NextConfig = {
     "localhost",
     "*.preview.usehoplite.com",
   ],
+  turbopack: {
+    rules: {
+      // MapLibre's default worker URL is built with import.meta.url, which
+      // makes Turbopack emit the package's dev/prod modules and workers as
+      // static media (~5.3 MB). The app always sets its own public worker URL,
+      // so strip only that default-URL construction at build time.
+      "*.mjs": {
+        condition: {
+          path: /node_modules[\\/]maplibre-gl[\\/]dist[\\/]maplibre-gl(?:-dev)?\.mjs$/,
+        },
+        loaders: [path.resolve(configDir, "scripts/maplibre-worker-url-loader.cjs")],
+        as: "*.js",
+      },
+    },
+  },
   images: {
     // Disabled because camera images are dynamic external URLs from LTA;
     // unoptimized avoids Next.js image processing overhead and cost on Vercel.
