@@ -174,13 +174,13 @@ const DEFAULT_WEATHER: WeatherData = {
   lastUpdated: new Date().toISOString(),
 };
 
-function useSource<T>(
+export function sourceSwrOptions<T>(
   source: SourceDefinition | null,
   refreshWhenHidden = false,
   refreshInterval?: number,
   onSuccess?: (data: T) => void,
 ) {
-  return useSWR<T, Error>(source?.url ?? null, apiFetch<T>, {
+  return {
     refreshInterval: refreshInterval ?? source?.refreshMs ?? 0,
     refreshWhenHidden,
     revalidateOnFocus: true,
@@ -188,11 +188,26 @@ function useSource<T>(
     dedupingInterval: 5_000,
     errorRetryCount: 3,
     errorRetryInterval: 5_000,
-    onSuccess,
-  });
+    // SWR merges options by plain spread, so an explicit undefined here
+    // would replace its default no-op and throw after every fetch.
+    ...(onSuccess ? { onSuccess } : {}),
+  };
 }
 
-function toSourceState(
+function useSource<T>(
+  source: SourceDefinition | null,
+  refreshWhenHidden = false,
+  refreshInterval?: number,
+  onSuccess?: (data: T) => void,
+) {
+  return useSWR<T, Error>(
+    source?.url ?? null,
+    apiFetch<T>,
+    sourceSwrOptions(source, refreshWhenHidden, refreshInterval, onSuccess),
+  );
+}
+
+export function toSourceState(
   source: SourceDefinition,
   result: {
     readonly data: unknown;
