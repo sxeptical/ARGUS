@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import nextConfig from "../next.config";
 
@@ -17,23 +17,31 @@ const permissionsPolicy = async (): Promise<string> => {
 describe("maplibre worker loader path", () => {
   test("resolves from the config file's directory, not process.cwd()", async () => {
     const repoRoot = process.cwd();
-    const elsewhere = path.join(repoRoot, "tmp/scratch");
+    // Create (and later remove) our own scratch dir so a clean checkout
+    // without tmp/scratch still works.
+    const scratchRoot = path.join(repoRoot, "tmp/scratch");
+    mkdirSync(scratchRoot, { recursive: true });
+    const elsewhere = mkdtempSync(path.join(scratchRoot, "next-config-"));
     let loaders: string[] = [];
-    process.chdir(elsewhere);
     try {
-      // The cache-busting query forces a fresh evaluation of the config
-      // module under the changed cwd (a plain re-import returns the cached
-      // module evaluated at the repo root).
-      const fresh = (
-        await import(`../next.config.ts?chdir=${Date.now()}-${Math.random()}`)
-      ).default as typeof nextConfig;
-      const rules = (fresh.turbopack?.rules ?? {}) as Record<
-        string,
-        { loaders?: string[] }
-      >;
-      loaders = rules["*.mjs"]?.loaders ?? [];
+      process.chdir(elsewhere);
+      try {
+        // The cache-busting query forces a fresh evaluation of the config
+        // module under the changed cwd (a plain re-import returns the cached
+        // module evaluated at the repo root).
+        const fresh = (
+          await import(`../next.config.ts?chdir=${Date.now()}-${Math.random()}`)
+        ).default as typeof nextConfig;
+        const rules = (fresh.turbopack?.rules ?? {}) as Record<
+          string,
+          { loaders?: string[] }
+        >;
+        loaders = rules["*.mjs"]?.loaders ?? [];
+      } finally {
+        process.chdir(repoRoot);
+      }
     } finally {
-      process.chdir(repoRoot);
+      rmSync(elsewhere, { recursive: true, force: true });
     }
     const expected = path.join(repoRoot, "scripts/maplibre-worker-url-loader.cjs");
     expect(loaders).toEqual([expected]);

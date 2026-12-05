@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
 
 // Drives scripts/map-timing.py's main() with validate/check_throttle stubbed
 // to return canned reports and a fake playwright browser, so no live
@@ -39,7 +40,7 @@ const DRIVER = [
   "    validate_flag, throttle_flag = True, False",
   "mod.sync_playwright = fake_sync_playwright",
   "def fake_parse():",
-  "    return argparse.Namespace(validate=validate_flag, check_throttle=throttle_flag, baseline='http://127.0.0.1:1', after='http://127.0.0.1:1', baseline_dir=None, after_dir=None, baseline_env_file=None, after_env_file=None, out='tmp/scratch/map-timing-exit-out.json', max_load=1000000)",
+  "    return argparse.Namespace(validate=validate_flag, check_throttle=throttle_flag, baseline='http://127.0.0.1:1', after='http://127.0.0.1:1', baseline_dir=None, after_dir=None, baseline_env_file=None, after_env_file=None, out=os.environ['MAP_TIMING_OUT'], max_load=1000000)",
   "mod._parse_args = fake_parse",
   "try:",
   "    mod.main()",
@@ -48,12 +49,17 @@ const DRIVER = [
   "    print('EXITCODE', e.code)",
 ].join("\n");
 
-const outPath = "tmp/scratch/map-timing-exit-out.json";
+// Create (and later remove) our own scratch dir so a clean checkout
+// without tmp/scratch still works.
+const scratchRoot = path.join(process.cwd(), "tmp/scratch");
+mkdirSync(scratchRoot, { recursive: true });
+const testDir = mkdtempSync(path.join(scratchRoot, "map-timing-exit-"));
+const outPath = path.join(testDir, "map-timing-exit-out.json");
 
 function runMode(mode: string): number {
   const out = execFileSync("python3", ["-c", DRIVER], {
     encoding: "utf8",
-    env: { ...process.env, MAP_TIMING_MODE: mode },
+    env: { ...process.env, MAP_TIMING_MODE: mode, MAP_TIMING_OUT: outPath },
   });
   const match = /EXITCODE (\d+)/.exec(out);
   if (!match) throw new Error(`driver gave no exit code: ${out}`);
@@ -61,7 +67,7 @@ function runMode(mode: string): number {
 }
 
 afterAll(() => {
-  rmSync(outPath, { force: true });
+  rmSync(testDir, { recursive: true, force: true });
 });
 
 describe("map-timing.py --validate/--check-throttle exit codes", () => {
