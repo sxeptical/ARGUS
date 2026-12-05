@@ -161,6 +161,53 @@ describe("applied search target tracker", () => {
     expect(tracker.claim(second, notYetApplied)).toBe(true);
   });
 
+  test("a theme remount whose throwaway map dies before load keeps the carried target for the surviving map", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const dark = {};
+    const lightThrowaway = {};
+    const lightSurvivor = {};
+    const target = searchTarget();
+
+    tracker.begin(dark, true);
+    expect(tracker.claim(dark, target)).toBe(true);
+    tracker.dispose(dark, true);
+
+    // Fresh component instance (key={theme}): the first light map inherits
+    // the dark map's applied targets, but dev StrictMode throws it away
+    // before it loads, so it applies nothing new.
+    tracker.begin(lightThrowaway, true);
+    tracker.dispose(lightThrowaway, false);
+
+    // Same component instance, second map: begun without inheritance, yet
+    // it must still see the target the dark map already honoured.
+    tracker.begin(lightSurvivor, false);
+    expect(tracker.claim(lightSurvivor, target)).toBe(false);
+    expect(tracker.claim(lightSurvivor, searchTarget())).toBe(true);
+  });
+
+  test("rapid double theme toggles before load keep the carried target for the final map", () => {
+    const tracker = createAppliedSearchTargetTracker<SearchTarget>();
+    const dark = {};
+    const lightThrowaway = {};
+    const darkAgainThrowaway = {};
+    const finalMap = {};
+    const target = searchTarget();
+
+    tracker.begin(dark, true);
+    expect(tracker.claim(dark, target)).toBe(true);
+    tracker.dispose(dark, true);
+
+    // Toggle to light and back before either new map loads; both first maps
+    // are throwaways that apply nothing.
+    tracker.begin(lightThrowaway, true);
+    tracker.dispose(lightThrowaway, false);
+    tracker.begin(darkAgainThrowaway, true);
+    tracker.dispose(darkAgainThrowaway, false);
+
+    tracker.begin(finalMap, false);
+    expect(tracker.claim(finalMap, target)).toBe(false);
+  });
+
   test("disposing before load discards applied targets instead of carrying them", () => {
     const tracker = createAppliedSearchTargetTracker<SearchTarget>();
     const failed = {};

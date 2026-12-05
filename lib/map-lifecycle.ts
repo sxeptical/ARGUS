@@ -70,23 +70,42 @@ export function createMapLifecycleController() {
  * next map that begins with inheritance — a fresh component instance, i.e.
  * a theme remount — so the camera does not jump back. A remount within the
  * same component instance (StrictMode's surviving map, begun without
- * inheritance) and any map disposed before load start fresh, so their
- * targets are applied by the map that actually stays on screen.
+ * inheritance) starts fresh, so its targets are applied by the map that
+ * actually stays on screen.
+ *
+ * A map disposed before load applied nothing new (claims only happen after
+ * load), so if it had inherited a carried set it hands that inherited set
+ * back instead of dropping it: the throwaway first map of a fresh instance
+ * must not lose the previous map's targets for its own surviving map — which
+ * begins without inheritance — nor for a following fresh instance after a
+ * rapid theme toggle. A map disposed before load that inherited nothing
+ * still discards whatever it claimed, so a throwaway on first mount never
+ * consumes a target.
  */
 export function createAppliedSearchTargetTracker<T extends object>() {
   const appliedByMap = new WeakMap<object, Set<T>>();
+  const inheritedByMap = new WeakMap<object, Set<T> | null>();
   let carried: Set<T> | null = null;
+  // True when `carried` was handed back by an inheriting map disposed before
+  // load: it is still owed to the next map of that instance (begun without
+  // inheritance) as well as to a fresh inheriting instance.
+  let carriedRestored = false;
 
   return {
     /**
      * Start tracking a newly created map. With inheritance, targets applied
-     * to the previously disposed loaded map stay applied; without it, any
-     * carried targets are discarded.
+     * to the previously disposed loaded map stay applied; a restored carry
+     * is inherited even without the flag. Otherwise any carried targets are
+     * discarded. The inherited set is snapshotted so a pre-load disposal
+     * can restore exactly what was inherited.
      */
     begin(map: object, inheritCarried: boolean) {
-      const applied = inheritCarried && carried ? carried : new Set<T>();
+      const inherited =
+        carried && (inheritCarried || carriedRestored) ? new Set(carried) : null;
       carried = null;
-      appliedByMap.set(map, applied);
+      carriedRestored = false;
+      appliedByMap.set(map, inherited ? new Set(inherited) : new Set<T>());
+      inheritedByMap.set(map, inherited);
     },
     /**
      * Claim a target for this map: true the first time this map honours it,
@@ -104,14 +123,27 @@ export function createAppliedSearchTargetTracker<T extends object>() {
       return true;
     },
     /**
-     * Forget a disposed map. Only a map that had loaded carries its applied
-     * targets to the next inheriting map; a map disposed before load (a
-     * throwaway or failed map) discards them.
+     * Forget a disposed map. A map that had loaded carries its applied
+     * targets to the next inheriting map. A map disposed before load
+     * restores the set it inherited (it applied nothing new) for the next
+     * map of its instance; if it inherited nothing, its claims are
+     * discarded.
      */
     dispose(map: object, loaded: boolean) {
       const applied = appliedByMap.get(map);
+      const inherited = inheritedByMap.get(map) ?? null;
       appliedByMap.delete(map);
-      carried = loaded && applied ? applied : null;
+      inheritedByMap.delete(map);
+      if (loaded && applied) {
+        carried = applied;
+        carriedRestored = false;
+      } else if (!loaded && inherited) {
+        carried = inherited;
+        carriedRestored = true;
+      } else {
+        carried = null;
+        carriedRestored = false;
+      }
     },
   };
 }
