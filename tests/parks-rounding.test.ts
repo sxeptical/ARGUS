@@ -3,10 +3,26 @@ import { readFileSync } from "node:fs";
 import { countParkAreas, buildParksData } from "@/lib/data/parks";
 import { featuresTouchingRadius } from "@/lib/geo-filter";
 import { PARK_AREA_COUNT } from "@/lib/generated/park-stats";
-import { areaHectares } from "@/lib/parks";
+import { areaHectares, describeParkFeature } from "@/lib/parks";
 import type { ParksGeoJson } from "@/types";
 
 const parks = JSON.parse(readFileSync("public/parks-geometry.json", "utf8")) as ParksGeoJson;
+
+// Expected labels and radius counts derived from the unrounded master bundle
+// at 6a91572 (see scripts/generate-parks-rounding-fixture.ts), not from the
+// rounded data under test.
+type ParksRoundingFixture = {
+  sourceCommit: string;
+  parks: Record<string, { label: string | null; areaHa: number }>;
+  radiusCounts: Array<{
+    center: readonly [number, number];
+    radiusM: number;
+    count: number;
+  }>;
+};
+const expected = JSON.parse(
+  readFileSync("tests/fixtures/parks-rounding-expected.json", "utf8"),
+) as ParksRoundingFixture;
 const decimals = (value: number) => (String(value).split(".")[1] ?? "").length;
 
 function ringsOf(feature: ParksGeoJson["features"][number]): number[][][] {
@@ -88,5 +104,53 @@ describe("parks geometry rounding", () => {
       expect(Number.isFinite(hectares)).toBe(true);
       expect(hectares).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  test("every park label and size matches the unrounded master", () => {
+    expect(expected.sourceCommit).toBe("6a91572");
+    const data = buildParksData(parks);
+    const byName = new Map(
+      data.parkFeatures.map((feature) => [feature.properties.name, feature.properties] as const),
+    );
+    expect(byName.size).toBe(Object.keys(expected.parks).length);
+    for (const [name, expectedPark] of Object.entries(expected.parks)) {
+      const properties = byName.get(name);
+      expect(properties).toBeDefined();
+      const label =
+        describeParkFeature(properties!).find((line) => line.kind === "count")?.text ?? null;
+      expect(label).toBe(expectedPark.label);
+      expect(properties!.areaHa).toBe(expectedPark.areaHa);
+    }
+  });
+
+  test("park radius counts match the unrounded master across Singapore", () => {
+    const centres = new Set(
+      expected.radiusCounts.map((entry) => entry.center.join(",")),
+    );
+    expect(centres.size).toBeGreaterThanOrEqual(10);
+    expect(
+      [...new Set(expected.radiusCounts.map((entry) => entry.radiusM))].sort(
+        (a, b) => a - b,
+      ),
+    ).toEqual([500, 1_000, 2_000, 5_000, 10_000]);
+    const data = buildParksData(parks);
+    for (const entry of expected.radiusCounts) {
+      expect(
+        countParkAreas(data, { center: entry.center, radiusM: entry.radiusM }),
+      ).toBe(entry.count);
+    }
+  });
+
+  test("rounding the rounded geometry again changes nothing", async () => {
+    // The real rounding function from the fetch pipeline.
+    const { roundGeometry } = (await import("../scripts/fetch-parks.mjs")) as unknown as {
+      roundGeometry: (value: unknown) => unknown;
+    };
+    const once = parks.features.map((feature) =>
+      roundGeometry(feature.geometry.coordinates),
+    );
+    const twice = once.map((coordinates) => roundGeometry(coordinates));
+    expect(twice).toEqual(once);
+    expect(once).toEqual(parks.features.map((feature) => feature.geometry.coordinates));
   });
 });
