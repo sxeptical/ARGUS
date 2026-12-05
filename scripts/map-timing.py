@@ -11,8 +11,8 @@ resolve a small gain even if it had looked at the right pixels.
 
 This harness records the browser's own compositor frames with
 ``Page.startScreencast`` and reads the frame capture timestamp. It classifies a
-central crop of the map only (no controls, no search box, no attribution) and
-looks for the basemap palette:
+central crop of the map only (no controls, no search box, no legend, no
+attribution) and looks for the basemap palette:
 
   * dark theme: the app's custom dark palette *and* OpenFreeMap's stock grey
     palette (tiles can paint for one or two frames before ``improveDarkBasemapContrast``
@@ -20,15 +20,28 @@ looks for the basemap palette:
   * light theme: the app's custom positron palette *and* OpenMapTiles' stock
     positron palette.
 
-A frame is "map visible" when the crop contains at least 10% low-saturation
-basemap pixels (land/water/road/building) and at most 55% exact theme
-background. A second, stricter test divides the crop into a 4x3 grid and
-requires every cell to contain basemap pixels; that is "map settled" (the whole
-initial view has basemap, i.e. all initial vector tiles are drawn).
+A frame is "map visible" when any 16x16 block of the crop is at least
+``VISIBLE_BLOCK_MIN`` pixels basemap. Requiring a *dense local patch* rather
+than a percentage of the whole crop is what lets the first partial tile count
+while data markers (small coloured dots, at most ~63 basemap-ish pixels in a
+block) never do. "Map settled" additionally needs all four quadrants of the
+crop to contain a dense basemap block, after every initial tile has finished
+downloading and had time to render.
 
 This works against a build with no test hooks. Timings are page-relative
 (``performance.timeOrigin`` = navigation start) and come from frame capture
 timestamps, not from screenshot encoding latency.
+
+Worker throttling (measured, not assumed)
+-----------------------------------------
+``Network.emulateNetworkConditions`` on the page target does reach the
+dedicated MapLibre worker's tile requests: at ``slow-1x`` tile bodies run at
+about a tenth of the unthrottled rate and tile request latency grows by the
+40 ms. ``Emulation.setCPUThrottlingRate`` does NOT reach worker threads: CDP
+rejects it for worker targets ("Operation is only supported for pages, not
+workers") and a page-created worker is not slowed by the page's setting
+(measured 90 ms at 1x and 94 ms at 4x). CPU throttling is therefore a
+main-thread-only profile; the MapLibre worker parses tiles at full speed.
 
 Usage
 -----
@@ -59,20 +72,17 @@ import base64
 import io
 import json
 import os
-import re
 import signal
 import socket
 import statistics
 import subprocess
-import sys
 import time
-import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Iterable
 
 from PIL import Image
-from playwright.sync_api import Browser, BrowserContext, CDPSession, Page, sync_playwright
+from playwright.sync_api import Browser, CDPSession, sync_playwright
 
 # ---------------------------------------------------------------------------
 # Profiles and themes
@@ -128,11 +138,9 @@ SCREENCAST_QUALITY = 65
 SCREENCAST_MAX_WIDTH = 1365
 SCREENCAST_MAX_HEIGHT = 900
 
-VISIBLE_BG_MAX = 55.0        # exact background must not dominate
-VISIBLE_PALETTE_MIN = 10.0   # enough land/water/road pixels to be the basemap
-SETTLED_CELL_PALETTE_MIN = 10.0
-SETTLED_COLS = 4
-SETTLED_ROWS = 3
+VISIBLE_BLOCK_MIN = 100      # basemap pixels in one 16x16 block
+SETTLED_QUADRANT_MIN = 72    # basemap pixels in the best block of each quadrant
+CLASSIFY_BLOCK = 16
 TILE_RENDER_MARGIN_MS = 50.0
 
 # ---------------------------------------------------------------------------
@@ -178,25 +186,13 @@ def _lut(theme: str) -> tuple[bytearray, bytearray]:
     return _LUTS[theme]
 
 
-def _count_crop(crop: Image.Image, theme: str, want_palette: bool = True) -> tuple[int, int]:
-    bg_lut, palette_lut = _lut(theme)
-    data = crop.tobytes()
-    background = 0
-    palette = 0
-    for index in range(0, len(data), 3):
-        table_index = ((data[index] >> 2) << 12) | ((data[index + 1] >> 2) << 6) | (data[index + 2] >> 2)
-        if bg_lut[table_index]:
-            background += 1
-        if want_palette and palette_lut[table_index]:
-            palette += 1
-    return background, palette
-
-
 def _crop_bounds(rect: dict[str, float], image_width: int, image_height: int) -> tuple[int, int, int, int]:
+    # Keep clear of the LIVE MAP chip and search button (top), the zoom
+    # controls (right), and the legend/attribution strip (bottom).
     x0 = int(rect["x"] + 0.10 * rect["w"])
     x1 = int(rect["x"] + 0.90 * rect["w"])
     y0 = int(rect["y"] + 0.18 * rect["h"])
-    y1 = int(rect["y"] + 0.88 * rect["h"])
+    y1 = int(rect["y"] + 0.82 * rect["h"])
     return (
         max(0, min(image_width, x0)),
         max(0, min(image_height, y0)),
@@ -211,7 +207,7 @@ def _classify_frame(
     theme: str,
     meta: dict[str, Any],
 ) -> dict[str, Any] | None:
-    """Return overall and grid basemap coverage for one compositor frame."""
+    """Return background/palette coverage and the densest basemap block."""
     # Screencast may scale the image; rect is in CSS pixels.
     device_width = float(meta.get("deviceWidth") or VIEWPORT["width"])
     device_height = float(meta.get("deviceHeight") or VIEWPORT["height"])
@@ -229,33 +225,44 @@ def _classify_frame(
     if x1 - x0 < 20 or y1 - y0 < 20:
         return None
     crop = image.crop((x0, y0, x1, y1))
-    pixels = crop.width * crop.height
-    background, palette = _count_crop(crop, theme)
-    bg_pct = 100.0 * background / pixels
-    palette_pct = 100.0 * palette / pixels
-    visible = bg_pct <= VISIBLE_BG_MAX and palette_pct >= VISIBLE_PALETTE_MIN
-    result: dict[str, Any] = {
-        "bg": round(bg_pct, 1),
-        "palette": round(palette_pct, 1),
-        "visible": bool(visible),
-        "grid": None,
+    width, height = crop.size
+    pixels = width * height
+    bg_lut, palette_lut = _lut(theme)
+    data = crop.tobytes()
+    cols = (width + CLASSIFY_BLOCK - 1) // CLASSIFY_BLOCK
+    rows = (height + CLASSIFY_BLOCK - 1) // CLASSIFY_BLOCK
+    blocks = [0] * (cols * rows)
+    background = 0
+    palette = 0
+    for y in range(height):
+        row_base = y * width
+        block_row = (y // CLASSIFY_BLOCK) * cols
+        for x in range(width):
+            index = (row_base + x) * 3
+            table_index = (
+                ((data[index] >> 2) << 12)
+                | ((data[index + 1] >> 2) << 6)
+                | (data[index + 2] >> 2)
+            )
+            if bg_lut[table_index]:
+                background += 1
+            if palette_lut[table_index]:
+                palette += 1
+                blocks[block_row + x // CLASSIFY_BLOCK] += 1
+    quadrants = [0, 0, 0, 0]
+    for by in range(rows):
+        for bx in range(cols):
+            quadrant = (1 if bx >= cols / 2 else 0) + (2 if by >= rows / 2 else 0)
+            if blocks[by * cols + bx] > quadrants[quadrant]:
+                quadrants[quadrant] = blocks[by * cols + bx]
+    block_max = max(blocks)
+    return {
+        "bg": round(100.0 * background / pixels, 1),
+        "palette": round(100.0 * palette / pixels, 1),
+        "blockMax": block_max,
+        "quadrants": quadrants,
+        "visible": block_max >= VISIBLE_BLOCK_MIN,
     }
-    if palette_pct >= 8.0:
-        cell_w = (x1 - x0) / SETTLED_COLS
-        cell_h = (y1 - y0) / SETTLED_ROWS
-        cells: list[float] = []
-        for row in range(SETTLED_ROWS):
-            for col in range(SETTLED_COLS):
-                left = int(x0 + col * cell_w)
-                top = int(y0 + row * cell_h)
-                right = int(x0 + (col + 1) * cell_w)
-                bottom = int(y0 + (row + 1) * cell_h)
-                cell = image.crop((left, top, right, bottom))
-                _, cell_palette = _count_crop(cell, theme)
-                cells.append(round(100.0 * cell_palette / (cell.width * cell.height), 1))
-        result["grid"] = cells
-        result["gridSettled"] = all(value >= SETTLED_CELL_PALETTE_MIN for value in cells)
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -321,9 +328,14 @@ def _wait_for_http(url: str, process: subprocess.Popen[Any], timeout_s: float = 
 
 
 class Server:
-    """A `next start` process we own, stopped in `close()`."""
+    """A `next start` process we own, stopped in `close()`.
 
-    def __init__(self, directory: str, label: str) -> None:
+    ``env_file`` loads API keys for a build that is not the repository root
+    (for example the baseline worktree under ``tmp/original``); the root build
+    loads ``.env.local`` by itself.
+    """
+
+    def __init__(self, directory: str, label: str, env_file: str | None = None) -> None:
         self.directory = os.path.abspath(directory)
         self.label = label
         self.port = _free_port()
@@ -334,8 +346,19 @@ class Server:
         self._log = open(self.log_path, "w", encoding="utf8")
         env = os.environ.copy()
         env["NODE_OPTIONS"] = "--network-family-autoselection-attempt-timeout=1000"
+        if env_file:
+            command = [
+                "node",
+                f"--env-file={os.path.abspath(env_file)}",
+                "node_modules/next/dist/bin/next",
+                "start",
+                "-p",
+                str(self.port),
+            ]
+        else:
+            command = ["./node_modules/.bin/next", "start", "-p", str(self.port)]
         self.process = subprocess.Popen(
-            ["./node_modules/.bin/next", "start", "-p", str(self.port)],
+            command,
             cwd=self.directory,
             env=env,
             stdout=self._log,
@@ -526,17 +549,16 @@ def _resource_entry(resource: dict[str, Any] | None) -> dict[str, Any] | None:
     }
 
 
-def _apply_page_profile(cdp: CDPSession, profile: dict[str, Any], latency_override: int | None = None) -> None:
+def _apply_page_profile(cdp: CDPSession, profile: dict[str, Any]) -> None:
     cdp.send("Network.enable")
     cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
     cdp.send("Emulation.setCPUThrottlingRate", {"rate": profile["cpu"]})
     if profile["latency"] is not None:
-        latency = profile["latency"] if latency_override is None else latency_override
         cdp.send(
             "Network.emulateNetworkConditions",
             {
                 "offline": False,
-                "latency": latency,
+                "latency": profile["latency"],
                 "downloadThroughput": profile["throughput"],
                 "uploadThroughput": profile["throughput"],
             },
@@ -550,14 +572,10 @@ def run_once(
     profile: dict[str, Any],
     *,
     wait_ms: int = 9000,
-    latency_override: int | None = None,
     stall_tiles: bool = False,
     empty_tiles: bool = False,
     delay_tiles_ms: int = 0,
-    hold_tiles_until_load: bool = False,
     fulfill_tiles: dict[str, bytes] | None = None,
-    screencast: bool = True,
-    instrument: bool = True,
     save_frames: str | None = None,
     label: str = "run",
 ) -> dict[str, Any]:
@@ -568,18 +586,15 @@ def run_once(
             """try { localStorage.setItem('argus:theme', JSON.stringify('light')); } catch (e) {}"""
         )
     page = context.new_page()
-    if instrument:
-        page.add_init_script(INIT_SCRIPT)
+    page.add_init_script(INIT_SCRIPT)
     cdp = context.new_cdp_session(page)
-    _apply_page_profile(cdp, profile, latency_override)
+    _apply_page_profile(cdp, profile)
 
     worker_events: list[dict[str, Any]] = []
     worker_sessions: list[WorkerSession] = []
     paused_requests: list[dict[str, Any]] = []
     delayed_tiles: list[dict[str, Any]] = []
     tile_pause_samples: list[float] = []
-    tile_release_after_base: list[float] = []
-    tile_release_base: float | None = None
     command_id = [0]
 
     def send_to_worker(session_id: str, method: str, params: dict[str, Any] | None = None) -> None:
@@ -607,6 +622,9 @@ def run_once(
         # target alone has no effect on MapLibre's tile fetches (measured).
         send_to_worker(session_id, "Network.enable")
         send_to_worker(session_id, "Network.setCacheDisabled", {"cacheDisabled": True})
+        # The worker starts paused (waitForDebuggerOnStart) so Network is
+        # enabled before its first tile request; let it run now.
+        send_to_worker(session_id, "Runtime.runIfWaitingForDebugger")
 
     def on_worker_message(event: dict[str, Any]) -> None:
         try:
@@ -634,40 +652,18 @@ def run_once(
                 },
             )
             return
-        if fulfill_tiles is not None:
-            body = fulfill_tiles.get(event["request"]["url"])
-            if body is None:
-                # Unknown tile (should not happen for the fixed initial view):
-                # let it through normally instead of stalling the map.
-                cdp.send("Fetch.continueRequest", {"requestId": event["requestId"]})
-                return
+        if fulfill_tiles is not None or delay_tiles_ms > 0:
+            # Serve the cached initial-view body (or let the real request run
+            # after the delay) once this tile has been paused for the injected
+            # delay. The delay is per request, so delayed minus control is the
+            # injected value even when the tile request itself arrives late.
             paused_at = time.time()
-            release_at = None
-            if tile_release_base is not None:
-                release_at = tile_release_base + delay_tiles_ms / 1000.0
-            elif not hold_tiles_until_load:
-                release_at = paused_at + delay_tiles_ms / 1000.0
             delayed_tiles.append(
                 {
                     "event": event,
-                    "body": body,
+                    "body": (fulfill_tiles or {}).get(event["request"]["url"]),
                     "pausedAt": paused_at,
-                    "releaseAt": release_at,
-                }
-            )
-            return
-        if delay_tiles_ms > 0 or hold_tiles_until_load:
-            paused_at = time.time()
-            release_at = None
-            if tile_release_base is not None:
-                release_at = tile_release_base + delay_tiles_ms / 1000.0
-            elif not hold_tiles_until_load:
-                release_at = paused_at + delay_tiles_ms / 1000.0
-            delayed_tiles.append(
-                {
-                    "event": event,
-                    "pausedAt": paused_at,
-                    "releaseAt": release_at,
+                    "releaseAt": paused_at + delay_tiles_ms / 1000.0,
                 }
             )
             return
@@ -676,14 +672,8 @@ def run_once(
 
     cdp.on("Target.attachedToTarget", on_attached)
     cdp.on("Target.receivedMessageFromTarget", on_worker_message)
-    cdp.send("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": False, "flatten": False})
-    if (
-        stall_tiles
-        or empty_tiles
-        or delay_tiles_ms > 0
-        or hold_tiles_until_load
-        or fulfill_tiles is not None
-    ):
+    cdp.send("Target.setAutoAttach", {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": False})
+    if stall_tiles or empty_tiles or delay_tiles_ms > 0 or fulfill_tiles is not None:
         cdp.on("Fetch.requestPaused", on_fetch_paused)
         cdp.send(
             "Fetch.enable",
@@ -707,67 +697,27 @@ def run_once(
         "console",
         lambda message: errors.append(message.text) if message.type == "error" else None,
     )
-    if screencast:
-        cdp.send("Page.enable")
-        cdp.send(
-            "Page.startScreencast",
-            {
-                "format": "jpeg",
-                "quality": SCREENCAST_QUALITY,
-                "maxWidth": SCREENCAST_MAX_WIDTH,
-                "maxHeight": SCREENCAST_MAX_HEIGHT,
-                "everyNthFrame": 1,
-            },
-        )
+    cdp.send("Page.enable")
+    cdp.send(
+        "Page.startScreencast",
+        {
+            "format": "jpeg",
+            "quality": SCREENCAST_QUALITY,
+            "maxWidth": SCREENCAST_MAX_WIDTH,
+            "maxHeight": SCREENCAST_MAX_HEIGHT,
+            "everyNthFrame": 1,
+        },
+    )
     cdp.send("Performance.enable")
 
     load_start = _load()
     started = time.time()
+    phases: dict[str, Any] = {}
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=60_000)
-        if hold_tiles_until_load:
-            page.wait_for_load_state("load", timeout=20_000)
-            tile_release_base = time.time() + 0.05
-            for item in delayed_tiles:
-                item["releaseAt"] = tile_release_base + delay_tiles_ms / 1000.0
-            if delay_tiles_ms == 0 and delayed_tiles:
-                # Control: release immediately after load so the only
-                # difference from the delayed run is the injected delay.
-                for item in list(delayed_tiles):
-                    try:
-                        body = item.get("body")
-                        if body is not None:
-                            cdp.send(
-                                "Fetch.fulfillRequest",
-                                {
-                                    "requestId": item["event"]["requestId"],
-                                    "responseCode": 200,
-                                    "responseHeaders": [
-                                        {
-                                            "name": "Access-Control-Allow-Origin",
-                                            "value": "*",
-                                        },
-                                        {
-                                            "name": "Content-Type",
-                                            "value": "application/vnd.mapbox-vector-tile",
-                                        },
-                                    ],
-                                    "body": base64.b64encode(body).decode(),
-                                },
-                            )
-                        else:
-                            cdp.send(
-                                "Fetch.continueRequest",
-                                {"requestId": item["event"]["requestId"]},
-                            )
-                    finally:
-                        released_at = time.time()
-                        item["releasedAt"] = released_at
-                        tile_release_after_base.append(
-                            (released_at - tile_release_base) * 1000.0
-                        )
-                        delayed_tiles.remove(item)
+        phase_goto = time.time()
         deadline = time.time() + wait_ms / 1000.0
+        observe_started = time.time()
         while time.time() < deadline:
             page.wait_for_timeout(25)
             if delayed_tiles:
@@ -804,15 +754,11 @@ def run_once(
                         finally:
                             released_at = time.time()
                             item["releasedAt"] = released_at
-                            if tile_release_base is not None:
-                                tile_release_after_base.append(
-                                    (released_at - tile_release_base) * 1000.0
-                                )
-                            else:
-                                tile_pause_samples.append(
-                                    (released_at - item["pausedAt"]) * 1000.0
-                                )
+                            tile_pause_samples.append(
+                                (released_at - item["pausedAt"]) * 1000.0
+                            )
                             delayed_tiles.remove(item)
+        phase_started = time.time()
         data = page.evaluate(
             """() => {
               const navigation = performance.getEntriesByType('navigation')[0];
@@ -841,6 +787,14 @@ def run_once(
             }"""
         )
         metrics_data = cdp.send("Performance.getMetrics")
+        phase_eval_end = time.time()
+        phases.update(
+            {
+                "gotoMs": round((phase_goto - started) * 1000.0, 1),
+                "observeMs": round((phase_started - observe_started) * 1000.0, 1),
+                "evaluateMs": round((phase_eval_end - phase_started) * 1000.0, 1),
+            }
+        )
         metrics = {
             item["name"]: item["value"]
             for item in metrics_data.get("metrics", [])
@@ -848,9 +802,9 @@ def run_once(
         }
     finally:
         load_end = _load()
+        close_started = time.time()
         try:
-            if screencast:
-                cdp.send("Page.stopScreencast")
+            cdp.send("Page.stopScreencast")
         except Exception:  # noqa: BLE001 - page may already be gone
             pass
         # Release any held validation requests so the context can close.
@@ -863,6 +817,7 @@ def run_once(
             except Exception:  # noqa: BLE001 - ignore teardown races
                 pass
         context.close()
+        phases["closeMs"] = round((time.time() - close_started) * 1000.0, 1)
 
     origin = float(data["origin"])
     rect_history = data.get("rectHistory") or []
@@ -903,8 +858,8 @@ def run_once(
             visible_index = index
         previous_t = t_ms
 
-    # "Settled" needs every grid cell to contain basemap, and all initial tile
-    # responses to have finished. This is stricter than merely seeing a tile.
+    # "Settled" needs a dense basemap block in every quadrant of the crop, and
+    # every initial tile to have finished downloading and had time to render.
     settled_ms: float | None = None
     settled_index: int | None = None
     last_tile_finish: float | None = None
@@ -916,23 +871,14 @@ def run_once(
         ]
         if initial_tiles and all(tile["end"] is not None for tile in initial_tiles):
             last_tile_finish = max(tile["end"] for tile in initial_tiles)
-            for row in frame_rows:
-                if (
-                    row["t"] >= last_tile_finish + TILE_RENDER_MARGIN_MS
-                    and row.get("gridSettled")
-                ):
-                    settled_ms = row["t"]
-                    settled_index = row["index"]
-                    break
-    if settled_ms is None and visible_ms is not None:
-        # Fallback: if all tiles finished before the first classified frame,
-        # the first grid-complete frame is still the best "all tiles drawn"
-        # evidence even when the finish timestamp is missing.
         for row in frame_rows:
-            if row.get("gridSettled"):
-                settled_ms = row["t"]
-                settled_index = row["index"]
-                break
+            if min(row["quadrants"]) < SETTLED_QUADRANT_MIN:
+                continue
+            if last_tile_finish is not None and row["t"] < last_tile_finish + TILE_RENDER_MARGIN_MS:
+                continue
+            settled_ms = row["t"]
+            settled_index = row["index"]
+            break
 
     visible_row = next((row for row in frame_rows if row["index"] == visible_index), None)
     settled_row = next((row for row in frame_rows if row["index"] == settled_index), None)
@@ -960,7 +906,9 @@ def run_once(
     if save_frames:
         os.makedirs(save_frames, exist_ok=True)
         indices: list[int] = []
-        if visible_index is not None:
+        if os.environ.get("MT_SAVE_ALL"):
+            indices = [row["index"] for row in frame_rows]
+        if visible_index is not None and not indices:
             earlier = [row["index"] for row in frame_rows if row["index"] < visible_index]
             if earlier:
                 indices.append(earlier[-1])
@@ -978,6 +926,7 @@ def run_once(
             saved.append(path)
 
     frame_gaps = [row["gap"] for row in frame_rows if row["gap"] is not None]
+    wall_ms = round((time.time() - started) * 1000.0, 1)
     return {
         "label": label,
         "url": url,
@@ -997,16 +946,21 @@ def run_once(
         "visibleFrame": visible_index,
         "settledFrame": settled_index,
         "visibleStats": {
-            key: visible_row[key] for key in ("bg", "palette", "gap") if key in visible_row
+            key: visible_row[key]
+            for key in ("bg", "palette", "blockMax", "quadrants", "gap")
+            if key in visible_row
         }
         if visible_row
         else None,
         "settledStats": {
-            key: settled_row[key] for key in ("bg", "palette", "grid") if key in settled_row
+            key: settled_row[key]
+            for key in ("bg", "palette", "quadrants")
+            if key in settled_row
         }
         if settled_row
         else None,
         "frameCount": len(frame_rows),
+        "frameRows": frame_rows if save_frames else None,
         "frameResolutionMs": visible_row.get("gap") if visible_row else None,
         "medianFrameGapMs": round(statistics.median(frame_gaps), 1) if frame_gaps else None,
         "p90FrameGapMs": _percentile(frame_gaps, 90),
@@ -1018,19 +972,16 @@ def run_once(
         if tile_pause_samples
         else None,
         "tileDelaySamplesMs": [round(value, 1) for value in tile_pause_samples],
-        "tileReleaseAfterLoadMs": round(statistics.median(tile_release_after_base), 1)
-        if tile_release_after_base
-        else None,
-        "tileReleaseAfterLoadSamplesMs": [round(value, 1) for value in tile_release_after_base],
         "visibleAfterLastTileMs": round(visible_ms - last_tile_finish, 1)
         if visible_ms is not None and last_tile_finish is not None
         else None,
-        "workerEmulationSent": False,
-        "workerThrottle": "page target (dedicated worker inherits page network conditions)",
+        "workerEmulation": "page-target network conditions cover dedicated worker tiles; CPU throttling is page-main-thread only (CDP rejects worker CPU throttling)",
         "workerTargets": [session.url for session in worker_sessions],
         "errors": errors[:8],
         "savedFrames": saved,
-        "wallMs": round((time.time() - started) * 1000.0, 1),
+        "wallMs": wall_ms,
+        "interrupted": wall_ms > wait_ms + 30_000,
+        "phaseMs": phases,
     }
 
 
@@ -1055,9 +1006,11 @@ def old_visible_once(
     page = context.new_page()
     cdp = context.new_cdp_session(page)
     _apply_page_profile(cdp, profile)
-    origin = page.evaluate("() => performance.timeOrigin")
     started = time.time()
     page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+    # Read the *navigated* document's time origin, not the initial about:blank
+    # one, so page-relative values share the new detector's navigation start.
+    origin = page.evaluate("() => performance.timeOrigin")
     canvas = page.locator("canvas.maplibregl-canvas")
     colors = None
     old_ms = None
@@ -1172,7 +1125,6 @@ def validate(browser: Browser, args: argparse.Namespace) -> dict[str, Any]:
             theme,
             profile,
             wait_ms=args.wait_ms + 2000,
-            hold_tiles_until_load=True,
             delay_tiles_ms=0,
             fulfill_tiles=tile_cache if tile_cache else None,
             save_frames=theme_dir,
@@ -1185,7 +1137,6 @@ def validate(browser: Browser, args: argparse.Namespace) -> dict[str, Any]:
             theme,
             profile,
             wait_ms=args.wait_ms + args.validation_delay_ms + 2000,
-            hold_tiles_until_load=True,
             delay_tiles_ms=args.validation_delay_ms,
             fulfill_tiles=tile_cache if tile_cache else None,
             save_frames=theme_dir,
@@ -1194,10 +1145,18 @@ def validate(browser: Browser, args: argparse.Namespace) -> dict[str, Any]:
         print(f"  {theme}: delayed done visible={delayed['visibleMs']}", flush=True)
         old = old_visible_once(browser, url, theme, profile)
         print(f"  {theme}: old done pageRelative={old.get('pageRelativeMs')}", flush=True)
-        release_delta = (
-            delayed["tileReleaseAfterLoadMs"] - delay_control["tileReleaseAfterLoadMs"]
-            if delayed["tileReleaseAfterLoadMs"] is not None
-            and delay_control["tileReleaseAfterLoadMs"] is not None
+        runs = {
+            "normal": normal,
+            "delayControl": delay_control,
+            "emptyTilesDataOnly": empty_layers,
+            "emptyTilesBackground": empty_none,
+            "blockedTileRequests": blocked,
+            "delayed": delayed,
+        }
+        interrupted = [name for name, run in runs.items() if run.get("interrupted")]
+        visible_delta = (
+            delayed["visibleMs"] - delay_control["visibleMs"]
+            if delayed["visibleMs"] is not None and delay_control["visibleMs"] is not None
             else None
         )
         checks = {
@@ -1208,32 +1167,34 @@ def validate(browser: Browser, args: argparse.Namespace) -> dict[str, Any]:
             "delayControlSeen": delay_control["visibleMs"] is not None,
             "delayedSeen": delayed["visibleMs"] is not None,
             "delayApplied": (
-                delayed["tileReleaseAfterLoadMs"] is not None
-                and abs(delayed["tileReleaseAfterLoadMs"] - args.validation_delay_ms)
+                delayed["tileDelayAppliedMs"] is not None
+                and abs(delayed["tileDelayAppliedMs"] - args.validation_delay_ms)
                 <= 100
             ),
-            "delayMatches": (
-                release_delta is not None
-                and abs(release_delta - args.validation_delay_ms)
+            # The detector itself must move by the injected delay. A wall-clock
+            # jump (sleep) can otherwise hide a broken run behind a valid
+            # release timestamp, so interrupted runs fail validation too.
+            "visibleDeltaMatches": (
+                visible_delta is not None
+                and abs(visible_delta - args.validation_delay_ms)
                 <= args.validation_tolerance_ms
-                and delayed["visibleMs"] is not None
-                and delay_control["visibleMs"] is not None
-                and delayed["visibleMs"] > delay_control["visibleMs"]
             ),
+            "runsNotInterrupted": not interrupted,
         }
+        if interrupted:
+            print(
+                f"WARNING {theme}: interrupted runs (wall clock jumped; "
+                f"invalid): {interrupted}",
+                flush=True,
+            )
         report["themes"][theme] = {
             "profile": args.validation_profile,
-            "normal": normal,
-            "delayControl": delay_control,
-            "emptyTilesDataOnly": empty_layers,
-            "emptyTilesBackground": empty_none,
-            "blockedTileRequests": blocked,
-            "delayed": delayed,
+            **runs,
+            "interruptedRuns": interrupted,
             "old": old,
             "deltaDelayedMs": round(delayed["visibleMs"] - delay_control["visibleMs"], 1)
             if delay_control["visibleMs"] is not None and delayed["visibleMs"] is not None
             else None,
-            "releaseDeltaMs": round(release_delta, 1) if release_delta is not None else None,
             "oldMinusNewMs": round(old["pageRelativeMs"] - normal["visibleMs"], 1)
             if old.get("pageRelativeMs") is not None and normal["visibleMs"] is not None
             else None,
@@ -1244,10 +1205,58 @@ def validate(browser: Browser, args: argparse.Namespace) -> dict[str, Any]:
             f"validate {theme}: normal={normal['visibleMs']} "
             f"delayControl={delay_control['visibleMs']} delayed={delayed['visibleMs']} "
             f"delta={report['themes'][theme]['deltaDelayedMs']} "
-            f"releaseDelta={report['themes'][theme]['releaseDeltaMs']} "
-            f"applied={delayed['tileReleaseAfterLoadMs']} "
+            f"applied={delayed['tileDelayAppliedMs']} "
             f"emptyData={empty_layers['visibleMs']} emptyBg={empty_none['visibleMs']} "
             f"blocked={blocked['visibleMs']} old={old.get('pageRelativeMs')} checks={checks}",
+            flush=True,
+        )
+    return report
+
+
+def check_throttle(browser: Browser, args: argparse.Namespace) -> dict[str, Any]:
+    """Compare tile transfer under fast-1x and slow-1x.
+
+    This is the empirical proof that the 10 Mbps / 40 ms emulation on the page
+    target also shapes the MapLibre worker's tile requests. If slow tiles run
+    at roughly the fast rate instead, the slow profile is not modelling the
+    link and every slow-1x timing is invalid.
+    """
+    url = args.after
+    assert url is not None
+    report: dict[str, Any] = {"url": url, "themes": {}}
+    for theme in [item.strip() for item in args.themes.split(",") if item.strip()]:
+        fast = run_once(browser, url, theme, PROFILES["fast-1x"], wait_ms=args.wait_ms)
+        slow = run_once(browser, url, theme, PROFILES["slow-1x"], wait_ms=args.wait_ms)
+        fast_body = _median(fast["tileBodyMbps"])
+        slow_body = _median(slow["tileBodyMbps"])
+        checks = {
+            "tilesSeen": fast["tileBytes"] > 0 and slow["tileBytes"] > 0,
+            "tileBodiesThrottled": (
+                fast_body is not None
+                and slow_body is not None
+                and slow_body < 0.5 * fast_body
+            ),
+        }
+        report["themes"][theme] = {
+            "fast": {
+                "tileBodyMbpsMedian": fast_body,
+                "tileAggregateMbps": fast["tileAggregateMbps"],
+                "tileBytes": fast["tileBytes"],
+                "visibleMs": fast["visibleMs"],
+            },
+            "slow": {
+                "tileBodyMbpsMedian": slow_body,
+                "tileAggregateMbps": slow["tileAggregateMbps"],
+                "tileBytes": slow["tileBytes"],
+                "visibleMs": slow["visibleMs"],
+            },
+            "checks": checks,
+            "passed": all(checks.values()),
+        }
+        print(
+            f"throttle {theme}: fast body={fast_body} Mbps aggregate={fast['tileAggregateMbps']} "
+            f"slow body={slow_body} Mbps aggregate={slow['tileAggregateMbps']} "
+            f"visible {fast['visibleMs']}->{slow['visibleMs']} checks={checks}",
             flush=True,
         )
     return report
@@ -1264,6 +1273,8 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--after", help="after/tip server URL")
     parser.add_argument("--baseline-dir", help="directory of a built baseline (script starts next start)")
     parser.add_argument("--after-dir", help="directory of a built tip (script starts next start)")
+    parser.add_argument("--baseline-env-file", help="env file for --baseline-dir (node --env-file)")
+    parser.add_argument("--after-env-file", help="env file for --after-dir (node --env-file)")
     parser.add_argument("--runs", type=int, default=9, help="runs per build/theme/profile (default 9)")
     parser.add_argument("--profiles", default="slow-1x", help="comma list: fast-1x,fast-4x,slow-1x")
     parser.add_argument("--themes", default="dark", help="comma list: dark,light")
@@ -1272,11 +1283,11 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--max-load", type=float, default=_max_load_default(), help="load1 warning threshold")
     parser.add_argument("--frames-dir", help="save selected frames (validation and/or samples)")
     parser.add_argument("--validate", action="store_true", help="run detector validation instead of the timeline")
+    parser.add_argument("--check-throttle", action="store_true", help="compare fast-1x/slow-1x tile rates")
     parser.add_argument("--validation-profile", default="slow-1x")
     parser.add_argument("--validation-delay-ms", type=int, default=2000)
     parser.add_argument("--validation-tolerance-ms", type=int, default=500)
     parser.add_argument("--compare-old", action="store_true", help="also run the old colour poll per sample")
-    parser.add_argument("--quiet", action="store_true")
     return parser.parse_args()
 
 
@@ -1291,19 +1302,23 @@ def main() -> None:
     after_url = args.after
     try:
         if args.baseline_dir:
-            server = Server(args.baseline_dir, "baseline")
+            server = Server(args.baseline_dir, "baseline", args.baseline_env_file)
             servers.append(server)
             baseline_url = server.url
         if args.after_dir:
-            server = Server(args.after_dir, "after")
+            server = Server(args.after_dir, "after", args.after_env_file)
             servers.append(server)
             after_url = server.url
-        if args.validate:
+        if args.validate or args.check_throttle:
             if not after_url:
-                raise SystemExit("--validate needs --after or --after-dir")
+                raise SystemExit("--validate/--check-throttle needs --after or --after-dir")
         else:
             if not baseline_url or not after_url:
                 raise SystemExit("need --baseline/--baseline-dir and --after/--after-dir")
+        # Resolve started servers back onto args so validate() and
+        # check_throttle() (which read args.after) work with --after-dir too.
+        args.baseline = baseline_url
+        args.after = after_url
 
         cpu = os.cpu_count() or 1
         initial_load = _load()
@@ -1324,6 +1339,8 @@ def main() -> None:
             try:
                 if args.validate:
                     result = validate(browser, args)
+                elif args.check_throttle:
+                    result = check_throttle(browser, args)
                 else:
                     profiles = [item.strip() for item in args.profiles.split(",") if item.strip()]
                     themes = [item.strip() for item in args.themes.split(",") if item.strip()]
