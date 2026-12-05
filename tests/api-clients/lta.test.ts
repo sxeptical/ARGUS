@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { cache } from "@/lib/cache";
 import { ExternalApiError } from "@/lib/errors";
 import {
   LtaTrafficIncidentsResponseSchema,
@@ -131,15 +132,48 @@ const busStopRow = (code: string) => ({
 
 describe("getBusStops pagination", () => {
   test("propagates a 404 on the first page instead of caching an empty dataset", async () => {
-    const error = await rejection(
-      withFetch(async () => new Response("not found", { status: 404 }), getBusStops),
-    );
-    expect(error).toBeInstanceOf(ExternalApiError);
-    expect((error as ExternalApiError).status).toBe(404);
+    const realNow = Date.now;
+    let now = realNow();
+    let calls = 0;
+    let recovered = false;
+    Date.now = () => now;
+    try {
+      const error = await withFetch(
+        async () => {
+          calls += 1;
+          return recovered
+            ? Response.json({ value: [busStopRow("83121")] })
+            : new Response("not found", { status: 404 });
+        },
+        async () => {
+          const firstError = await rejection(getBusStops());
+          // No successful (empty) dataset is cached under the stops key.
+          // peek also hides the cache's short negative failure entry, so
+          // the same-run refetch below is the behavioural half of this.
+          expect(cache.peek("bus-stops", 24 * 60 * 60 * 1000)).toBeNull();
+          const callsAfterFirst = calls;
+          expect(callsAfterFirst).toBeGreaterThan(0);
 
-    const stops = await withFetch(async () =>
-      Response.json({ value: [busStopRow("83121")] }), getBusStops);
-    expect(stops).toHaveLength(1);
+          recovered = true;
+          // Past the cache's 10s negative-failure window, far inside the
+          // 24h dataset TTL: a cached empty dataset would still be served
+          // here instead of refetching.
+          now += 11_000;
+          const stops = await getBusStops();
+          expect(stops).toHaveLength(1);
+          expect(calls).toBeGreaterThan(callsAfterFirst);
+          return firstError;
+        },
+      );
+      expect(error).toBeInstanceOf(ExternalApiError);
+      expect((error as ExternalApiError).status).toBe(404);
+
+      const stops = await withFetch(async () =>
+        Response.json({ value: [busStopRow("83121")] }), getBusStops);
+      expect(stops).toHaveLength(1);
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   test("treats a 404 after the first page as the end of pagination", async () => {
