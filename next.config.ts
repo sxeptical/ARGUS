@@ -1,5 +1,17 @@
 import type { NextConfig } from "next";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Next 16 transpiles next.config.ts to CommonJS (its SWC config loader
+// evaluates the compiled module from the config directory, so __dirname is
+// that directory; Bun likewise provides __dirname). If this file is ever
+// loaded as native ESM instead, __dirname is undefined and import.meta.url
+// identifies the real config location. Either way the loader below must not
+// depend on process.cwd(), which need not be the project root.
+const configDir =
+  typeof __dirname !== "undefined"
+    ? __dirname
+    : path.dirname(fileURLToPath(import.meta.url));
 
 // Content-Security-Policy is set per request in proxy.ts (nonce-based, so Next
 // can nonce its inline bootstrap scripts). The other headers below are static
@@ -43,7 +55,7 @@ const nextConfig: NextConfig = {
         condition: {
           path: /node_modules[\\/]maplibre-gl[\\/]dist[\\/]maplibre-gl(?:-dev)?\.mjs$/,
         },
-        loaders: [path.resolve("scripts/maplibre-worker-url-loader.cjs")],
+        loaders: [path.resolve(configDir, "scripts/maplibre-worker-url-loader.cjs")],
         as: "*.js",
       },
     },
