@@ -69,7 +69,7 @@ describe("map-timing.py --validate/--check-throttle exit codes", () => {
     expect(runMode("validate-fail")).toBe(1);
     expect(existsSync(outPath)).toBe(true);
     const report = JSON.parse(readFileSync(outPath, "utf8")) as {
-      themes: Record<string, { passed: boolean }>;
+      themes: Record<string, { passed: boolean; checks: Record<string, boolean> }>;
     };
     expect(report.themes.dark).toEqual({ passed: false, checks: { x: false } });
   });
