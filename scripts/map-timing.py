@@ -1295,6 +1295,14 @@ def _run_label(build: str, theme: str, profile: str, index: int) -> str:
     return f"{build}-{theme}-{profile}-{index:02d}"
 
 
+def _checks_failed(result: dict[str, Any]) -> bool:
+    """True unless every theme in a validate/check-throttle report passed."""
+    themes = result.get("themes") or {}
+    if not themes:
+        return True
+    return any(not theme.get("passed", False) for theme in themes.values())
+
+
 def main() -> None:
     args = _parse_args()
     servers: list[Server] = []
@@ -1448,6 +1456,9 @@ def main() -> None:
     with open(args.out, "w", encoding="utf8") as handle:
         json.dump(result, handle, indent=2)
     print(f"wrote {args.out}", flush=True)
+    if (args.validate or args.check_throttle) and _checks_failed(result):
+        print("FAILED: one or more checks did not pass (see report)", flush=True)
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
