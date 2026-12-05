@@ -20,8 +20,10 @@ import {
   MINIMAP_HEIGHT,
   MINIMAP_WIDTH,
   minimapAreaStatusLabel,
+  minimapDotOpacities,
   missingRainFeedsNote,
   quietRainSummary,
+  radiusGatedTone,
   radiusGeometryStatusText,
   type MinimapAreaDot,
   type RainRadiusGeometryState,
@@ -810,20 +812,12 @@ function SingaporeRainMinimap({
           const color = dot.active ? RAIN_DOT_COLOR[dot.active.tone] : "var(--color-muted)";
           const label = `${dot.name}: ${minimapAreaStatusLabel(dot, rainWindow, available, radiusGeometry)}`;
           const fill = dot.active ? color : "var(--color-surface-raised)";
-          const fillOpacity =
-            dot.inRadius === false
-              ? 0.35
-              : dot.active
-                ? dot.active.tone === "danger"
-                  ? 0.34
-                  : 0.26
-                : 1;
+          const { fillOpacity, strokeOpacity } = minimapDotOpacities(dot, isHovered);
           const stroke = isHovered
             ? "var(--color-ink)"
             : dot.active
               ? color
               : "var(--color-line)";
-          const strokeOpacity = dot.inRadius === false && !isHovered ? 0.35 : 1;
           const strokeWidth = isHovered
             ? 1.3
             : dot.active
@@ -984,12 +978,14 @@ function RainLightningDetail({
   // Radius-scoped values below are label-point guesses until the forecast
   // geometry is known; never present them as Dry/counts while gated.
   const gateText = radiusGeometryStatusText(radiusGeometry);
-  const rainTone: AirQualityTone =
+  const rainTone: AirQualityTone = radiusGatedTone(
     scopedHeavy.length > 0
       ? "warning"
       : scopedRaining.length > 0
         ? "success"
-        : "muted";
+        : "muted",
+    radiusGeometry,
+  );
   const rainValue = !rain
     ? "—"
     : gateText
@@ -1019,11 +1015,14 @@ function RainLightningDetail({
         : `${rain.rainingStations}/${rain.stationCount} gauges`;
 
   const hasScopedLightning = Boolean(lightning && lightning.strikes > 0 && scopedLightning.length > 0);
-  const lightningTone: AirQualityTone = hasScopedLightning
-    ? lightning!.groundStrikes > 0
-      ? "danger"
-      : "warning"
-    : "muted";
+  const lightningTone: AirQualityTone = radiusGatedTone(
+    hasScopedLightning
+      ? lightning!.groundStrikes > 0
+        ? "danger"
+        : "warning"
+      : "muted",
+    radiusGeometry,
+  );
   const lightningValue = !lightning
     ? "—"
     : gateText

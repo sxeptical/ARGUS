@@ -13,6 +13,7 @@ import {
 import { clipGeometryToRadius, distanceM, type GeoFilter } from "@/lib/geo-filter";
 import { isThunderyForecast } from "@/lib/rain-outlook";
 import type {
+  AirQualityTone,
   RainMapAreaPoint,
   RainMapTone,
   RainMapWindow,
@@ -165,6 +166,19 @@ export function radiusGeometryStatusText(
   if (state === "loading") return "Loading rain areas…";
   if (state === "unavailable") return "Rain unavailable for radius";
   return null;
+}
+
+/**
+ * Tone for a radius-scoped rain/lightning value. While the radius result is
+ * gated by missing forecast geometry the scoped sets are only label-point
+ * guesses, so the tone stays neutral ("muted", as elsewhere for unknown)
+ * instead of implying a result; otherwise the derived tone passes through.
+ */
+export function radiusGatedTone(
+  tone: AirQualityTone,
+  radiusGeometry: RainRadiusGeometryState | null,
+): AirQualityTone {
+  return radiusGeometryStatusText(radiusGeometry) ? "muted" : tone;
 }
 
 /**
@@ -370,6 +384,29 @@ export function minimapAreaStatusLabel(
     window === "now" ? available.rain && available.lightning : available.outlook;
   if (!feedKnown) return "Unavailable";
   return "Dry";
+}
+
+/**
+ * Fill/stroke opacity for a minimap dot. A dot outside a known radius — or
+ * whose radius membership is unknown while geometry is gated
+ * (`inRadius === null`) — is dimmed so it does not read as a known dry area
+ * at full strength; the hovered dot keeps a full-strength stroke.
+ */
+export function minimapDotOpacities(
+  dot: Pick<MinimapAreaDot, "inRadius" | "active">,
+  isHovered: boolean,
+): { fillOpacity: number; strokeOpacity: number } {
+  const dimmed = dot.inRadius !== true;
+  return {
+    fillOpacity: dimmed
+      ? 0.35
+      : dot.active
+        ? dot.active.tone === "danger"
+          ? 0.34
+          : 0.26
+        : 1,
+    strokeOpacity: dimmed && !isHovered ? 0.35 : 1,
+  };
 }
 
 /** "rain & 2h unavailable", or null when every feed is present. */

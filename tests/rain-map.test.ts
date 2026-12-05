@@ -5,7 +5,9 @@ import {
   buildRainMapData,
   filterAreaNamesByGeoFilter,
   minimapAreaStatusLabel,
+  minimapDotOpacities,
   quietRainSummary,
+  radiusGatedTone,
   radiusGeometryStatusText,
   rainRadiusGeometryState,
 } from "@/lib/rain-map";
@@ -186,6 +188,50 @@ describe("rain radius before forecast geometry loads", () => {
       inRadius: true,
       active: { name: "Bedok", label: "Raining" },
     });
+  });
+});
+
+describe("tones and dots while radius results are gated by missing geometry", () => {
+  test("radius-scoped tones stay neutral while gated and pass through otherwise", () => {
+    expect(radiusGatedTone("success", "loading")).toBe("muted");
+    expect(radiusGatedTone("warning", "loading")).toBe("muted");
+    expect(radiusGatedTone("danger", "unavailable")).toBe("muted");
+    expect(radiusGatedTone("warning", "ready")).toBe("warning");
+    expect(radiusGatedTone("success", null)).toBe("success");
+    expect(radiusGatedTone("danger", null)).toBe("danger");
+    expect(radiusGatedTone("muted", "loading")).toBe("muted");
+  });
+
+  test("a dot with unknown radius membership is dimmed like an outside-radius dot", () => {
+    expect(minimapDotOpacities({ inRadius: null, active: null }, false)).toEqual({
+      fillOpacity: 0.35,
+      strokeOpacity: 0.35,
+    });
+    expect(minimapDotOpacities({ inRadius: null, active: null }, true)).toEqual({
+      fillOpacity: 0.35,
+      strokeOpacity: 1,
+    });
+    expect(minimapDotOpacities({ inRadius: false, active: null }, false)).toEqual({
+      fillOpacity: 0.35,
+      strokeOpacity: 0.35,
+    });
+  });
+
+  test("known-radius dots keep their existing opacities", () => {
+    expect(minimapDotOpacities({ inRadius: true, active: null }, false)).toEqual({
+      fillOpacity: 1,
+      strokeOpacity: 1,
+    });
+    const dangerDot = {
+      inRadius: true,
+      active: { name: "Bedok", lat: 1.321, lng: 103.924, tone: "danger" as const, label: "Lightning", lightning: true },
+    };
+    expect(minimapDotOpacities(dangerDot, false)).toEqual({ fillOpacity: 0.34, strokeOpacity: 1 });
+    const infoDot = {
+      inRadius: true,
+      active: { name: "Bedok", lat: 1.321, lng: 103.924, tone: "info" as const, label: "Raining", lightning: false },
+    };
+    expect(minimapDotOpacities(infoDot, false)).toEqual({ fillOpacity: 0.26, strokeOpacity: 1 });
   });
 });
 
