@@ -9,6 +9,7 @@ import {
   type BrowserPermission,
   type NotificationPrefs,
 } from "@/lib/notifications";
+import { isTypingTarget } from "@/lib/keyboard";
 import type { SignalRow } from "@/lib/signals";
 
 const BUTTON_CLASS =
@@ -142,9 +143,22 @@ export function NotificationBell({
       if (!rootRef.current?.contains(event.target as Node)) close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      close();
-      buttonRef.current?.focus();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        buttonRef.current?.focus();
+        return;
+      }
+      // Keep the map-focus shortcut from acting behind this non-modal popover.
+      if (isTypingTarget(event.target)) return;
+      if (
+        event.key.toLowerCase() === "f" &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey
+      ) {
+        event.preventDefault();
+      }
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -155,7 +169,11 @@ export function NotificationBell({
   }, [open, onMarkRead]);
 
   return (
-    <div ref={rootRef} className="relative inline-flex">
+    <div
+      ref={rootRef}
+      className="relative inline-flex"
+      data-notification-open={open ? "true" : undefined}
+    >
       <button
         ref={buttonRef}
         type="button"

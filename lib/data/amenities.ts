@@ -1,12 +1,10 @@
-import amenitiesData from "@/public/amenities.json";
-import { HAWKER_CLOSURES } from "@/lib/data/hawker-closures";
 import {
   isAddressedPlace,
   isNullableNonNegativeInteger,
   isNullableString,
   isPhotoList,
 } from "@/lib/bundle-validation";
-import type { AmenitiesBundle, HawkerCentre, Mall } from "@/types";
+import type { AmenitiesBundle, HawkerCentre, HawkerClosure, Mall } from "@/types";
 
 const isMall = (value: unknown): value is Mall => {
   const mall = value as Partial<Mall>;
@@ -45,18 +43,19 @@ export function validateAmenitiesBundle(
 }
 
 // Built by scripts/fetch-amenities.mjs; see that script for sources/licences.
-if (!validateAmenitiesBundle(amenitiesData))
-  throw new Error("Invalid amenities bundle");
-const AMENITIES = amenitiesData as AmenitiesBundle;
-export const MALLS = AMENITIES.malls;
+// Fetched on demand by lib/amenity-data.ts, not imported into the JS graph.
 
-// Closures live in their own bundle (scripts/fetch-hawker-closures.mjs) so
-// they can be refreshed without regenerating malls/photos; join by hawker id.
-export const HAWKER_CENTRES = AMENITIES.hawkers.map((hawker) => ({
-  ...hawker,
-  closures: HAWKER_CLOSURES.get(hawker.id) ?? [],
-}));
-for (const id of HAWKER_CLOSURES.keys()) {
-  if (!AMENITIES.hawkers.some((hawker) => hawker.id === id))
-    throw new Error(`Hawker closures reference unknown hawker centre ${id}`);
+/** Join the separately refreshed NEA closure periods onto their hawker rows. */
+export function withHawkerClosures(
+  bundle: AmenitiesBundle,
+  closures: ReadonlyMap<string, HawkerClosure[]>,
+): HawkerCentre[] {
+  for (const id of closures.keys()) {
+    if (!bundle.hawkers.some((hawker) => hawker.id === id))
+      throw new Error(`Hawker closures reference unknown hawker centre ${id}`);
+  }
+  return bundle.hawkers.map((hawker) => ({
+    ...hawker,
+    closures: closures.get(hawker.id) ?? [],
+  }));
 }

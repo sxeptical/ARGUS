@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { getPm25Band, getPsiStatus } from "@/lib/air-quality";
 import { cache } from "@/lib/cache";
 import { ExternalApiError } from "@/lib/errors";
+import type { WeatherFeed } from "@/types";
 import {
   extractLatestUv,
   getUvStatus,
@@ -154,6 +155,33 @@ describe("getWeather", () => {
     expect(weather.pm25OneHourBand).toBe("Unknown");
     expect(weather.uv).toBeNull();
     expect(weather.fourDay).toEqual([]);
+  });
+
+  test("names the missing feeds on a partial snapshot", async () => {
+    const weather = await runWithFetch(async (input) => {
+      const url = String(input);
+      if (url.includes("2-hour-weather-forecast")) {
+        return Response.json({
+          items: [
+            {
+              timestamp: "2026-01-01T00:00:00.000Z",
+              forecasts: [{ area: "Singapore", forecast: "Cloudy" }],
+            },
+          ],
+        });
+      }
+      return new Response("unavailable", { status: 503 });
+    });
+
+    expect(weather.missingFeeds).toEqual([
+      "fourDay",
+      "humidity",
+      "pm25",
+      "psi",
+      "temperature",
+      "twentyFourHour",
+      "uv",
+    ] satisfies WeatherFeed[]);
   });
 
   test("maps and caps the four-day outlook while UV may fail", async () => {

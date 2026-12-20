@@ -8,7 +8,7 @@ import {
   parseFeedbackPromptState,
   shouldPromptFeedback,
   type FeedbackPromptState,
-} from "@/lib/feedback";
+} from "@/lib/feedback-prompt";
 import { readStoredJson, writeStoredJson } from "@/lib/local-history";
 
 const RATINGS = [1, 2, 3, 4, 5] as const;

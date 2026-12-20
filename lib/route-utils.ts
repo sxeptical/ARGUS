@@ -17,15 +17,55 @@ export const BUS_STOP_ID_RE = /^\d{5}$/;
 // LTA bus service numbers: digits with optional trailing letter(s), e.g. 12, 12e, NR1.
 export const BUS_SERVICE_NO_RE = /^[A-Za-z0-9]{1,8}$/;
 
-type RouteOptions = {
+export interface SharedCachePolicy<A = unknown> {
+  /** CDN freshness window in seconds (`s-maxage`). */
+  readonly sMaxAgeSeconds: number;
+  /** How long a CDN may serve stale while revalidating in the background. */
+  readonly staleWhileRevalidateSeconds: number;
+  /** Return false to keep a particular response out of the shared cache. */
+  readonly cacheable?: (value: A) => boolean;
+}
+
+/**
+ * CDN policies for GET feeds whose body is identical for every user. The
+ * in-memory cache has its own TTL and stale window, so worst-case data age is:
+ * memory TTL + memory stale window + `sMaxAgeSeconds` + CDN stale window.
+ *
+ * CDNs key by the full path and query string, so per-stop (bus arrivals) and
+ * per-service (bus routes) responses never share an entry. A deployment must
+ * not strip query parameters from the cache key.
+ */
+export const SHARED_FEED_CACHE = {
+  /** 15 s feeds: flights, bus arrivals. */
+  live: { sMaxAgeSeconds: 3, staleWhileRevalidateSeconds: 2 },
+  /** 60 s feeds: cameras, incidents, carparks, taxis, train alerts. */
+  minute: { sMaxAgeSeconds: 5, staleWhileRevalidateSeconds: 5 },
+  /** 2 min feeds: weather alerts, wind. */
+  short: { sMaxAgeSeconds: 5, staleWhileRevalidateSeconds: 5 },
+  /** 5 min feeds: traffic, travel times, EV chargers, weather, heat stress. */
+  standard: { sMaxAgeSeconds: 10, staleWhileRevalidateSeconds: 10 },
+  /** 10–15 min feeds: train crowds, news. */
+  slow: { sMaxAgeSeconds: 15, staleWhileRevalidateSeconds: 15 },
+  /** Day-scale catalogues: bus stops/routes, flight routes. */
+  catalogue: { sMaxAgeSeconds: 30, staleWhileRevalidateSeconds: 30 },
+} as const satisfies Record<string, SharedCachePolicy>;
+
+type RouteOptions<A> = {
   readonly maxRequests?: number;
   readonly serviceLabel: string;
+  readonly sharedCache?: SharedCachePolicy<A>;
 };
 
 /** Overall per-request budget; `produce` receives an AbortSignal at this deadline. */
 export const ROUTE_DEADLINE_MS = 20_000;
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" } as const;
+
+const sharedCacheControl = <A>(policy: SharedCachePolicy<A>): string => {
+  const sMaxAge = Math.max(0, Math.floor(policy.sMaxAgeSeconds));
+  const stale = Math.max(0, Math.floor(policy.staleWhileRevalidateSeconds));
+  return `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=${stale}`;
+};
 
 const jsonResponse = (
   body: unknown,
@@ -133,7 +173,7 @@ const errorToResponse = (
 export async function handle<A>(
   request: Request,
   scope: string,
-  options: RouteOptions,
+  options: RouteOptions<A>,
   produce: (signal: AbortSignal) => A | Promise<A>,
 ): Promise<Response> {
   const deadlineError = new TimeoutError({
@@ -187,7 +227,16 @@ export async function handle<A>(
   });
 
   try {
-    return jsonResponse(await Promise.race([produce(signal), abortPromise]));
+    const value = await Promise.race([produce(signal), abortPromise]);
+    const policy = options.sharedCache;
+    const cacheable = policy && (policy.cacheable?.(value) ?? true);
+    return jsonResponse(
+      value,
+      200,
+      cacheable && policy
+        ? { "Cache-Control": sharedCacheControl(policy) }
+        : {},
+    );
   } catch (error) {
     return errorToResponse(error, scope, options.serviceLabel);
   } finally {

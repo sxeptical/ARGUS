@@ -138,3 +138,18 @@ describe("rate limiter", () => {
     expect(reset.allowed).toBe(true);
   });
 });
+
+describe("rate limiter storage pressure", () => {
+  test("a tracked key at capacity does not evict another client", () => {
+    const limiter = createRateLimiter();
+    const options = { scope: "eviction", maxRequests: 1, windowMs: 60_000 };
+    for (let i = 0; i < 10_000; i += 1) {
+      expect(limiter.check(`ip-${i}`, options).allowed).toBe(true);
+    }
+
+    // ip-0 is the oldest entry. Refreshing an existing key must not make room
+    // by deleting ip-1, which still has budget consumed in this window.
+    expect(limiter.check("ip-0", options).allowed).toBe(false);
+    expect(limiter.check("ip-1", options).allowed).toBe(false);
+  });
+});

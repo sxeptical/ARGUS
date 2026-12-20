@@ -1,0 +1,1597 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-04T13:40:05.097Z",
+  "app": {
+    "name": "osint",
+    "version": "0.1.0",
+    "buildId": "ZLrjTd3TDGQzY7HDHey1C",
+    "nextVersion": "16.4.6"
+  },
+  "git": {
+    "commit": "e6c9f63085ea6361f648e5cb6c2de89747144c47",
+    "branch": "perf/bugfix-speed-size"
+  },
+  "environment": {
+    "node": "v24.19.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4",
+    "cpuCount": 10,
+    "memoryBytes": 25769803776
+  },
+  "build": {
+    "durationMs": null,
+    "note": "durationMs comes from the build run preceding this measurement"
+  },
+  "static": {
+    "js": {
+      "files": 21,
+      "rawBytes": 2235160,
+      "gzipBytes": 640352,
+      "gzipLevel": 9
+    },
+    "modules": {
+      "files": 0,
+      "rawBytes": 0,
+      "gzipBytes": 0,
+      "gzipLevel": 9,
+      "top": []
+    },
+    "css": {
+      "files": 2,
+      "rawBytes": 134127,
+      "gzipBytes": 23145,
+      "gzipLevel": 9,
+      "top": [
+        {
+          "path": ".next/static/chunks/2ddmrojwgxvfe.css",
+          "rawBytes": 71339,
+          "gzipBytes": 10064
+        },
+        {
+          "path": ".next/static/chunks/1ivxbal0geue7.css",
+          "rawBytes": 62788,
+          "gzipBytes": 13081
+        }
+      ]
+    },
+    "clientJsAll": {
+      "files": 21,
+      "rawBytes": 2235160,
+      "gzipBytes": 640352,
+      "gzipLevel": 9,
+      "note": ".js + .mjs under .next/static (Turbopack also emits runtime .mjs modules)"
+    },
+    "topChunks": [
+      {
+        "path": ".next/static/chunks/29o5fc2o96yc7.js",
+        "rawBytes": 1303722,
+        "gzipBytes": 358273
+      },
+      {
+        "path": ".next/static/chunks/3fb-bejtm1a8q.js",
+        "rawBytes": 234302,
+        "gzipBytes": 73129
+      },
+      {
+        "path": ".next/static/chunks/3nc4-w-gk_obx.js",
+        "rawBytes": 195488,
+        "gzipBytes": 51000
+      },
+      {
+        "path": ".next/static/chunks/3tndmst6ajpfq.js",
+        "rawBytes": 182970,
+        "gzipBytes": 48519
+      },
+      {
+        "path": ".next/static/chunks/0cz1d0mv5g_q7.js",
+        "rawBytes": 112594,
+        "gzipBytes": 39520
+      },
+      {
+        "path": ".next/static/chunks/0fj8h_lfzhdm0.js",
+        "rawBytes": 65597,
+        "gzipBytes": 23154
+      },
+      {
+        "path": ".next/static/chunks/2ct40g239o2ug.js",
+        "rawBytes": 40790,
+        "gzipBytes": 13451
+      },
+      {
+        "path": ".next/static/chunks/2hqu-94uwiny3.js",
+        "rawBytes": 25437,
+        "gzipBytes": 8121
+      },
+      {
+        "path": ".next/static/chunks/0nbvst-bhw6tp.js",
+        "rawBytes": 16829,
+        "gzipBytes": 4674
+      },
+      {
+        "path": ".next/static/chunks/0skek28bvvlel.js",
+        "rawBytes": 15830,
+        "gzipBytes": 5438
+      },
+      {
+        "path": ".next/static/chunks/3qfy96eoyh-ek.js",
+        "rawBytes": 13994,
+        "gzipBytes": 3513
+      },
+      {
+        "path": ".next/static/chunks/turbopack-2u1d16houkiyo.js",
+        "rawBytes": 9974,
+        "gzipBytes": 3905
+      },
+      {
+        "path": ".next/static/chunks/06bhyqw--xt22.js",
+        "rawBytes": 5709,
+        "gzipBytes": 2030
+      },
+      {
+        "path": ".next/static/chunks/0npn0ngg-w4fk.js",
+        "rawBytes": 3993,
+        "gzipBytes": 1656
+      },
+      {
+        "path": ".next/static/chunks/2ir2-7nb8to2u.js",
+        "rawBytes": 2949,
+        "gzipBytes": 1383
+      }
+    ]
+  },
+  "firstLoadJs": {
+    "available": true,
+    "source": ".next/diagnostics/route-bundle-stats.json",
+    "routes": [
+      {
+        "route": "/",
+        "emittedRawBytes": 1871805,
+        "measuredRawBytes": 1871805,
+        "gzipBytes": 531632,
+        "chunkCount": 11,
+        "chunks": [
+          {
+            "path": ".next/static/chunks/3qfy96eoyh-ek.js",
+            "rawBytes": 13994,
+            "gzipBytes": 3513
+          },
+          {
+            "path": ".next/static/chunks/0rsdx_fywep8x.js",
+            "rawBytes": 1061,
+            "gzipBytes": 575
+          },
+          {
+            "path": ".next/static/chunks/2ir2-7nb8to2u.js",
+            "rawBytes": 2949,
+            "gzipBytes": 1383
+          },
+          {
+            "path": ".next/static/chunks/2l94m7r5375g4.js",
+            "rawBytes": 616,
+            "gzipBytes": 292
+          },
+          {
+            "path": ".next/static/chunks/2ct40g239o2ug.js",
+            "rawBytes": 40790,
+            "gzipBytes": 13451
+          },
+          {
+            "path": ".next/static/chunks/0fj8h_lfzhdm0.js",
+            "rawBytes": 65597,
+            "gzipBytes": 23154
+          },
+          {
+            "path": ".next/static/chunks/29o5fc2o96yc7.js",
+            "rawBytes": 1303722,
+            "gzipBytes": 358273
+          },
+          {
+            "path": ".next/static/chunks/0skek28bvvlel.js",
+            "rawBytes": 15830,
+            "gzipBytes": 5438
+          },
+          {
+            "path": ".next/static/chunks/3tndmst6ajpfq.js",
+            "rawBytes": 182970,
+            "gzipBytes": 48519
+          },
+          {
+            "path": ".next/static/chunks/3fb-bejtm1a8q.js",
+            "rawBytes": 234302,
+            "gzipBytes": 73129
+          },
+          {
+            "path": ".next/static/chunks/turbopack-2u1d16houkiyo.js",
+            "rawBytes": 9974,
+            "gzipBytes": 3905
+          }
+        ]
+      },
+      {
+        "route": "/_not-found",
+        "emittedRawBytes": 461080,
+        "measuredRawBytes": 461080,
+        "gzipBytes": 136462,
+        "chunkCount": 7,
+        "chunks": [
+          {
+            "path": ".next/static/chunks/3qfy96eoyh-ek.js",
+            "rawBytes": 13994,
+            "gzipBytes": 3513
+          },
+          {
+            "path": ".next/static/chunks/0rsdx_fywep8x.js",
+            "rawBytes": 1061,
+            "gzipBytes": 575
+          },
+          {
+            "path": ".next/static/chunks/2ir2-7nb8to2u.js",
+            "rawBytes": 2949,
+            "gzipBytes": 1383
+          },
+          {
+            "path": ".next/static/chunks/0skek28bvvlel.js",
+            "rawBytes": 15830,
+            "gzipBytes": 5438
+          },
+          {
+            "path": ".next/static/chunks/3tndmst6ajpfq.js",
+            "rawBytes": 182970,
+            "gzipBytes": 48519
+          },
+          {
+            "path": ".next/static/chunks/3fb-bejtm1a8q.js",
+            "rawBytes": 234302,
+            "gzipBytes": 73129
+          },
+          {
+            "path": ".next/static/chunks/turbopack-2u1d16houkiyo.js",
+            "rawBytes": 9974,
+            "gzipBytes": 3905
+          }
+        ]
+      }
+    ],
+    "note": "Next 16 emits first-load stats only for document routes with client chunks."
+  },
+  "public": {
+    "files": 73,
+    "rawBytes": 4563958,
+    "gzipBytes": 842081,
+    "gzipLevel": 9,
+    "top": [
+      {
+        "path": "public/parks-geometry.json",
+        "rawBytes": 1184729,
+        "gzipBytes": 230441
+      },
+      {
+        "path": "public/maplibre/maplibre-gl-worker.mjs",
+        "rawBytes": 556631,
+        "gzipBytes": 160113
+      },
+      {
+        "path": "public/healthcare.json",
+        "rawBytes": 356158,
+        "gzipBytes": 64993
+      },
+      {
+        "path": "public/heritage.json",
+        "rawBytes": 262695,
+        "gzipBytes": 46325
+      },
+      {
+        "path": "public/amenities.json",
+        "rawBytes": 229843,
+        "gzipBytes": 30505
+      },
+      {
+        "path": "public/hotels.json",
+        "rawBytes": 129280,
+        "gzipBytes": 21870
+      },
+      {
+        "path": "public/schools.json",
+        "rawBytes": 129152,
+        "gzipBytes": 28101
+      },
+      {
+        "path": "public/supermarkets.json",
+        "rawBytes": 103236,
+        "gzipBytes": 17278
+      },
+      {
+        "path": "public/gyms.json",
+        "rawBytes": 100982,
+        "gzipBytes": 17428
+      },
+      {
+        "path": "public/park-photos.json",
+        "rawBytes": 69721,
+        "gzipBytes": 6867
+      },
+      {
+        "path": "public/mall-stores/osm-way-707600485.json",
+        "rawBytes": 64924,
+        "gzipBytes": 9528
+      },
+      {
+        "path": "public/mall-stores/osm-relation-2353588.json",
+        "rawBytes": 57193,
+        "gzipBytes": 9292
+      },
+      {
+        "path": "public/mall-stores/osm-way-46595137.json",
+        "rawBytes": 50628,
+        "gzipBytes": 6322
+      },
+      {
+        "path": "public/mall-stores/osm-relation-21400876.json",
+        "rawBytes": 49507,
+        "gzipBytes": 6475
+      },
+      {
+        "path": "public/forecast-areas-geometry.json",
+        "rawBytes": 48542,
+        "gzipBytes": 11502
+      }
+    ]
+  },
+  "server": {
+    "files": 390,
+    "rawBytes": 15369674
+  },
+  "runtime": {
+    "port": 3457,
+    "baseUrl": "http://127.0.0.1:3457",
+    "startupMs": 202.75,
+    "home": {
+      "path": "/",
+      "requestCount": 20,
+      "cold": {
+        "index": 0,
+        "ok": true,
+        "status": 200,
+        "ttfbMs": 837.78,
+        "totalMs": 839.74,
+        "bytes": 81190
+      },
+      "warm": {
+        "count": 19,
+        "okCount": 19,
+        "errorCount": 0,
+        "ttfbMedianMs": 20.71,
+        "totalMedianMs": 21.02,
+        "totalMinMs": 16.51,
+        "totalMaxMs": 51.27,
+        "bytesMedian": 81190
+      },
+      "all": {
+        "count": 20,
+        "okCount": 20,
+        "errorCount": 0,
+        "ttfbMedianMs": 20.78,
+        "totalMedianMs": 21.17,
+        "totalMinMs": 16.51,
+        "totalMaxMs": 839.74,
+        "bytesMedian": 81190
+      },
+      "warmSamples": [
+        {
+          "index": 1,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 50.04,
+          "totalMs": 51.27,
+          "bytes": 81190
+        },
+        {
+          "index": 2,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 32.08,
+          "totalMs": 35.54,
+          "bytes": 81190
+        },
+        {
+          "index": 3,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 22.36,
+          "totalMs": 22.76,
+          "bytes": 81190
+        },
+        {
+          "index": 4,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 17.54,
+          "totalMs": 17.76,
+          "bytes": 81190
+        },
+        {
+          "index": 5,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 23.64,
+          "totalMs": 26.3,
+          "bytes": 81190
+        }
+      ],
+      "htmlBytes": 81190
+    },
+    "apis": [
+      {
+        "path": "/api/bus-arrivals",
+        "url": "/api/bus-arrivals?stopId=83121",
+        "query": "?stopId=83121",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 373.42,
+          "totalMs": 374.37,
+          "bytes": 2003
+        },
+        "ttfbMedianMs": 10.68,
+        "totalMedianMs": 10.88,
+        "totalMinMs": 3.96,
+        "totalMaxMs": 374.37,
+        "bytesMedian": 2003,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 373.42,
+            "totalMs": 374.37,
+            "bytes": 2003
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 10.68,
+            "totalMs": 10.88,
+            "bytes": 2003
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.81,
+            "totalMs": 3.96,
+            "bytes": 2003
+          }
+        ]
+      },
+      {
+        "path": "/api/bus-routes",
+        "url": "/api/bus-routes?serviceNo=12",
+        "query": "?serviceNo=12",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 3401.14,
+          "totalMs": 3401.36,
+          "bytes": 22780
+        },
+        "ttfbMedianMs": 11.13,
+        "totalMedianMs": 11.31,
+        "totalMinMs": 10.38,
+        "totalMaxMs": 3401.36,
+        "bytesMedian": 22780,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3401.14,
+            "totalMs": 3401.36,
+            "bytes": 22780
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 11.13,
+            "totalMs": 11.31,
+            "bytes": 22780
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 10.15,
+            "totalMs": 10.38,
+            "bytes": 22780
+          }
+        ]
+      },
+      {
+        "path": "/api/bus-stops",
+        "url": "/api/bus-stops",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 16.34,
+          "totalMs": 17.69,
+          "bytes": 716895
+        },
+        "ttfbMedianMs": 12.74,
+        "totalMedianMs": 13.97,
+        "totalMinMs": 13.64,
+        "totalMaxMs": 17.69,
+        "bytesMedian": 716895,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 16.34,
+            "totalMs": 17.69,
+            "bytes": 716895
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 11.81,
+            "totalMs": 13.64,
+            "bytes": 716895
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 12.74,
+            "totalMs": 13.97,
+            "bytes": 716895
+          }
+        ]
+      },
+      {
+        "path": "/api/cameras",
+        "url": "/api/cameras",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 69.87,
+          "totalMs": 70.11,
+          "bytes": 13377
+        },
+        "ttfbMedianMs": 6.17,
+        "totalMedianMs": 6.38,
+        "totalMinMs": 6.05,
+        "totalMaxMs": 70.11,
+        "bytesMedian": 13377,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 69.87,
+            "totalMs": 70.11,
+            "bytes": 13377
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 5.63,
+            "totalMs": 6.05,
+            "bytes": 13377
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 6.17,
+            "totalMs": 6.38,
+            "bytes": 13377
+          }
+        ]
+      },
+      {
+        "path": "/api/carparks",
+        "url": "/api/carparks",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 195.62,
+          "totalMs": 196.32,
+          "bytes": 385471
+        },
+        "ttfbMedianMs": 6.99,
+        "totalMedianMs": 7.46,
+        "totalMinMs": 7.21,
+        "totalMaxMs": 196.32,
+        "bytesMedian": 385471,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 195.62,
+            "totalMs": 196.32,
+            "bytes": 385471
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 6.99,
+            "totalMs": 7.46,
+            "bytes": 385471
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 6.57,
+            "totalMs": 7.21,
+            "bytes": 385471
+          }
+        ]
+      },
+      {
+        "path": "/api/ev-chargers",
+        "url": "/api/ev-chargers",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 924.33,
+          "totalMs": 925.48,
+          "bytes": 803091
+        },
+        "ttfbMedianMs": 18.45,
+        "totalMedianMs": 19.74,
+        "totalMinMs": 12.55,
+        "totalMaxMs": 925.48,
+        "bytesMedian": 803091,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 924.33,
+            "totalMs": 925.48,
+            "bytes": 803091
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 18.45,
+            "totalMs": 19.74,
+            "bytes": 803091
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 11.35,
+            "totalMs": 12.55,
+            "bytes": 803091
+          }
+        ]
+      },
+      {
+        "path": "/api/feedback",
+        "url": "/api/feedback",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 28.12,
+          "totalMs": 28.31,
+          "bytes": 18
+        },
+        "ttfbMedianMs": 3.76,
+        "totalMedianMs": 3.95,
+        "totalMinMs": 3.87,
+        "totalMaxMs": 28.31,
+        "bytesMedian": 18,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 28.12,
+            "totalMs": 28.31,
+            "bytes": 18
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.74,
+            "totalMs": 3.87,
+            "bytes": 18
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.76,
+            "totalMs": 3.95,
+            "bytes": 18
+          }
+        ]
+      },
+      {
+        "path": "/api/flight-route",
+        "url": "/api/flight-route?callsign=SIA123",
+        "query": "?callsign=SIA123",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 948.54,
+          "totalMs": 948.65,
+          "bytes": 316
+        },
+        "ttfbMedianMs": 4.16,
+        "totalMedianMs": 4.37,
+        "totalMinMs": 3.18,
+        "totalMaxMs": 948.65,
+        "bytesMedian": 316,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 948.54,
+            "totalMs": 948.65,
+            "bytes": 316
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.08,
+            "totalMs": 3.18,
+            "bytes": 316
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.16,
+            "totalMs": 4.37,
+            "bytes": 316
+          }
+        ]
+      },
+      {
+        "path": "/api/flights",
+        "url": "/api/flights",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 1339.3,
+          "totalMs": 1339.46,
+          "bytes": 3570
+        },
+        "ttfbMedianMs": 5.07,
+        "totalMedianMs": 5.41,
+        "totalMinMs": 4.85,
+        "totalMaxMs": 1339.46,
+        "bytesMedian": 3570,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 1339.3,
+            "totalMs": 1339.46,
+            "bytes": 3570
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.66,
+            "totalMs": 4.85,
+            "bytes": 3570
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 5.07,
+            "totalMs": 5.41,
+            "bytes": 3570
+          }
+        ]
+      },
+      {
+        "path": "/api/heat-stress",
+        "url": "/api/heat-stress",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 175.33,
+          "totalMs": 175.5,
+          "bytes": 4273
+        },
+        "ttfbMedianMs": 5.49,
+        "totalMedianMs": 5.72,
+        "totalMinMs": 3.85,
+        "totalMaxMs": 175.5,
+        "bytesMedian": 4273,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 175.33,
+            "totalMs": 175.5,
+            "bytes": 4273
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 5.49,
+            "totalMs": 5.72,
+            "bytes": 4273
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.7,
+            "totalMs": 3.85,
+            "bytes": 4273
+          }
+        ]
+      },
+      {
+        "path": "/api/incidents",
+        "url": "/api/incidents",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 77.99,
+          "totalMs": 78.23,
+          "bytes": 3838
+        },
+        "ttfbMedianMs": 4.32,
+        "totalMedianMs": 4.55,
+        "totalMinMs": 4.32,
+        "totalMaxMs": 78.23,
+        "bytesMedian": 3838,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 77.99,
+            "totalMs": 78.23,
+            "bytes": 3838
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.32,
+            "totalMs": 4.55,
+            "bytes": 3838
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.15,
+            "totalMs": 4.32,
+            "bytes": 3838
+          }
+        ]
+      },
+      {
+        "path": "/api/news",
+        "url": "/api/news",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 203.59,
+          "totalMs": 203.88,
+          "bytes": 5937
+        },
+        "ttfbMedianMs": 4.04,
+        "totalMedianMs": 4.33,
+        "totalMinMs": 4.1,
+        "totalMaxMs": 203.88,
+        "bytesMedian": 5937,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 203.59,
+            "totalMs": 203.88,
+            "bytes": 5937
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.04,
+            "totalMs": 4.33,
+            "bytes": 5937
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.91,
+            "totalMs": 4.1,
+            "bytes": 5937
+          }
+        ]
+      },
+      {
+        "path": "/api/taxis",
+        "url": "/api/taxis",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 347.06,
+          "totalMs": 347.34,
+          "bytes": 87842
+        },
+        "ttfbMedianMs": 6.89,
+        "totalMedianMs": 7.07,
+        "totalMinMs": 6.6,
+        "totalMaxMs": 347.34,
+        "bytesMedian": 87842,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 347.06,
+            "totalMs": 347.34,
+            "bytes": 87842
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 6.89,
+            "totalMs": 7.07,
+            "bytes": 87842
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 6.36,
+            "totalMs": 6.6,
+            "bytes": 87842
+          }
+        ]
+      },
+      {
+        "path": "/api/traffic-speeds",
+        "url": "/api/traffic-speeds",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 4491.27,
+          "totalMs": 4492.42,
+          "bytes": 512568
+        },
+        "ttfbMedianMs": 10.01,
+        "totalMedianMs": 10.63,
+        "totalMinMs": 9.45,
+        "totalMaxMs": 4492.42,
+        "bytesMedian": 512568,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4491.27,
+            "totalMs": 4492.42,
+            "bytes": 512568
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 10.01,
+            "totalMs": 10.63,
+            "bytes": 512568
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 8.19,
+            "totalMs": 9.45,
+            "bytes": 512568
+          }
+        ]
+      },
+      {
+        "path": "/api/train-alerts",
+        "url": "/api/train-alerts",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 97.89,
+          "totalMs": 98.38,
+          "bytes": 913
+        },
+        "ttfbMedianMs": 19.92,
+        "totalMedianMs": 20.12,
+        "totalMinMs": 3.74,
+        "totalMaxMs": 98.38,
+        "bytesMedian": 913,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 97.89,
+            "totalMs": 98.38,
+            "bytes": 913
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.62,
+            "totalMs": 3.74,
+            "bytes": 913
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 19.92,
+            "totalMs": 20.12,
+            "bytes": 913
+          }
+        ]
+      },
+      {
+        "path": "/api/train-crowds",
+        "url": "/api/train-crowds",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 822.02,
+          "totalMs": 822.2,
+          "bytes": 21804
+        },
+        "ttfbMedianMs": 4.7,
+        "totalMedianMs": 4.91,
+        "totalMinMs": 3.85,
+        "totalMaxMs": 822.2,
+        "bytesMedian": 21804,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 822.02,
+            "totalMs": 822.2,
+            "bytes": 21804
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.68,
+            "totalMs": 3.85,
+            "bytes": 21804
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.7,
+            "totalMs": 4.91,
+            "bytes": 21804
+          }
+        ]
+      },
+      {
+        "path": "/api/travel-times",
+        "url": "/api/travel-times",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 88.44,
+          "totalMs": 88.56,
+          "bytes": 26100
+        },
+        "ttfbMedianMs": 4.28,
+        "totalMedianMs": 4.48,
+        "totalMinMs": 3.92,
+        "totalMaxMs": 88.56,
+        "bytesMedian": 26100,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 88.44,
+            "totalMs": 88.56,
+            "bytes": 26100
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.28,
+            "totalMs": 4.48,
+            "bytes": 26100
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 3.7,
+            "totalMs": 3.92,
+            "bytes": 26100
+          }
+        ]
+      },
+      {
+        "path": "/api/version",
+        "url": "/api/version",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 5.25,
+          "totalMs": 5.36,
+          "bytes": 64
+        },
+        "ttfbMedianMs": 4.19,
+        "totalMedianMs": 4.38,
+        "totalMinMs": 2.31,
+        "totalMaxMs": 5.36,
+        "bytesMedian": 64,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 5.25,
+            "totalMs": 5.36,
+            "bytes": 64
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 2.22,
+            "totalMs": 2.31,
+            "bytes": 64
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.19,
+            "totalMs": 4.38,
+            "bytes": 64
+          }
+        ]
+      },
+      {
+        "path": "/api/weather",
+        "url": "/api/weather",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 205.58,
+          "totalMs": 205.77,
+          "bytes": 1429
+        },
+        "ttfbMedianMs": 5.19,
+        "totalMedianMs": 5.31,
+        "totalMinMs": 4.19,
+        "totalMaxMs": 205.77,
+        "bytesMedian": 1429,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 205.58,
+            "totalMs": 205.77,
+            "bytes": 1429
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.01,
+            "totalMs": 4.19,
+            "bytes": 1429
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 5.19,
+            "totalMs": 5.31,
+            "bytes": 1429
+          }
+        ]
+      },
+      {
+        "path": "/api/weather-alerts",
+        "url": "/api/weather-alerts",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "200": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 200,
+          "ttfbMs": 88.06,
+          "totalMs": 88.31,
+          "bytes": 160
+        },
+        "ttfbMedianMs": 4.55,
+        "totalMedianMs": 4.67,
+        "totalMinMs": 4.52,
+        "totalMaxMs": 88.31,
+        "bytesMedian": 160,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 88.06,
+            "totalMs": 88.31,
+            "bytes": 160
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.34,
+            "totalMs": 4.52,
+            "bytes": 160
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 200,
+            "ttfbMs": 4.55,
+            "totalMs": 4.67,
+            "bytes": 160
+          }
+        ]
+      },
+      {
+        "path": "/api/wind",
+        "url": "/api/wind",
+        "query": "",
+        "requestCount": 3,
+        "statusCounts": {
+          "429": 3
+        },
+        "firstSample": {
+          "index": 0,
+          "ok": true,
+          "status": 429,
+          "ttfbMs": 73.16,
+          "totalMs": 73.33,
+          "bytes": 56
+        },
+        "ttfbMedianMs": 4.8,
+        "totalMedianMs": 5.06,
+        "totalMinMs": 4.01,
+        "totalMaxMs": 73.33,
+        "bytesMedian": 56,
+        "samples": [
+          {
+            "index": 0,
+            "ok": true,
+            "status": 429,
+            "ttfbMs": 73.16,
+            "totalMs": 73.33,
+            "bytes": 56
+          },
+          {
+            "index": 1,
+            "ok": true,
+            "status": 429,
+            "ttfbMs": 3.89,
+            "totalMs": 4.01,
+            "bytes": 56
+          },
+          {
+            "index": 2,
+            "ok": true,
+            "status": 429,
+            "ttfbMs": 4.8,
+            "totalMs": 5.06,
+            "bytes": 56
+          }
+        ]
+      }
+    ],
+    "browser": {
+      "available": true,
+      "wallDomContentLoadedMs": 76.98,
+      "wallLoadMs": 177.1,
+      "metrics": {
+        "domContentLoadedMs": 71.40000000037253,
+        "loadEventMs": 171.7999999988824,
+        "responseStartMs": 28.09999999962747,
+        "durationMs": 171.7999999988824,
+        "navigationTransferBytes": 12502,
+        "navigationDecodedBodyBytes": 81190,
+        "usedJSHeapBytes": 21700000,
+        "totalJSHeapBytes": 42100000,
+        "jsHeapLimitBytes": 3760000000,
+        "resourceCount": 45,
+        "resourceTransferBytes": 971752,
+        "resourceDecodedBodyBytes": 3490631,
+        "resourcesByType": {
+          "link": {
+            "count": 7,
+            "transferBytes": 100012,
+            "decodedBodyBytes": 219725
+          },
+          "script": {
+            "count": 14,
+            "transferBytes": 545035,
+            "decodedBodyBytes": 1893432
+          },
+          "fetch": {
+            "count": 15,
+            "transferBytes": 166005,
+            "decodedBodyBytes": 820843
+          },
+          "other": {
+            "count": 1,
+            "transferBytes": 160700,
+            "decodedBodyBytes": 556631
+          },
+          "img": {
+            "count": 8,
+            "transferBytes": 0,
+            "decodedBodyBytes": 0
+          }
+        },
+        "topResources": [
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/29o5fc2o96yc7.js",
+            "type": "script",
+            "transferBytes": 359582,
+            "decodedBodyBytes": 1303722,
+            "durationMs": 71.1
+          },
+          {
+            "name": "http://127.0.0.1:3457/api/bus-stops",
+            "type": "fetch",
+            "transferBytes": 141308,
+            "decodedBodyBytes": 716895,
+            "durationMs": 51.4
+          },
+          {
+            "name": "http://127.0.0.1:3457/maplibre/maplibre-gl-worker.mjs",
+            "type": "other",
+            "transferBytes": 160700,
+            "decodedBodyBytes": 556631,
+            "durationMs": 15.5
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/3fb-bejtm1a8q.js",
+            "type": "script",
+            "transferBytes": 73594,
+            "decodedBodyBytes": 234302,
+            "durationMs": 22.2
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/3tndmst6ajpfq.js",
+            "type": "script",
+            "transferBytes": 48968,
+            "decodedBodyBytes": 182970,
+            "durationMs": 20.6
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/2ddmrojwgxvfe.css",
+            "type": "link",
+            "transferBytes": 10419,
+            "decodedBodyBytes": 71339,
+            "durationMs": 13.3
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/0fj8h_lfzhdm0.js",
+            "type": "script",
+            "transferBytes": 23464,
+            "decodedBodyBytes": 65597,
+            "durationMs": 20.8
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/1ivxbal0geue7.css",
+            "type": "link",
+            "transferBytes": 13482,
+            "decodedBodyBytes": 62788,
+            "durationMs": 12.2
+          },
+          {
+            "name": "http://127.0.0.1:3457/forecast-areas-geometry.json?v=9adeaacb6b30",
+            "type": "fetch",
+            "transferBytes": 11908,
+            "decodedBodyBytes": 48542,
+            "durationMs": 35.8
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/2ct40g239o2ug.js",
+            "type": "script",
+            "transferBytes": 13766,
+            "decodedBodyBytes": 40790,
+            "durationMs": 18.9
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/media/53897e768d329f66-s.p.3t6q91iet4nsy.woff2",
+            "type": "link",
+            "transferBytes": 40780,
+            "decodedBodyBytes": 40480,
+            "durationMs": 8.2
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/media/605ce01b664af129-s.p.0wgildi0cnwt9.woff2",
+            "type": "link",
+            "transferBytes": 29588,
+            "decodedBodyBytes": 29288,
+            "durationMs": 9.9
+          },
+          {
+            "name": "http://127.0.0.1:3457/api/travel-times",
+            "type": "fetch",
+            "transferBytes": 2599,
+            "decodedBodyBytes": 26100,
+            "durationMs": 19.7
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/2hqu-94uwiny3.js",
+            "type": "script",
+            "transferBytes": 8430,
+            "decodedBodyBytes": 25437,
+            "durationMs": 5.8
+          },
+          {
+            "name": "http://127.0.0.1:3457/_next/static/chunks/0skek28bvvlel.js",
+            "type": "link",
+            "transferBytes": 5743,
+            "decodedBodyBytes": 15830,
+            "durationMs": 12.7
+          }
+        ]
+      },
+      "consoleErrors": [],
+      "consoleErrorCount": 0
+    },
+    "serverLogTail": [
+      "▲ Next.js 16.4.6",
+      "- Local:         http://localhost:3457",
+      "- Network:       http://10.47.197.33:3457",
+      "✓ Ready in 77ms",
+      "✓ Running next.config.ts took 69ms"
+    ]
+  }
+}

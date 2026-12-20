@@ -3,6 +3,7 @@ import {
   BUS_SERVICE_NO_RE,
   BUS_STOP_ID_RE,
   handle,
+  SHARED_FEED_CACHE,
   optionalQueryParam,
   requiredQueryParam,
 } from "@/lib/route-utils";
@@ -11,7 +12,7 @@ export async function GET(request: Request) {
   return handle(
     request,
     "bus-routes",
-    { maxRequests: 60, serviceLabel: "Bus route data" },
+    { maxRequests: 60, serviceLabel: "Bus route data", sharedCache: SHARED_FEED_CACHE.catalogue },
     (signal) => {
       const serviceNo = requiredQueryParam(
         request,

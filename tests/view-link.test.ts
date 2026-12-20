@@ -55,6 +55,21 @@ describe("view-link", () => {
     expect(parsed.geoFilter).toBeUndefined();
   });
 
+  it("encodes an explicit no-radius link and clears a saved filter", () => {
+    const url = buildViewLinkUrl("https://argus.sg/", {
+      camera: DEFAULT_MAP_CAMERA,
+      sensorVisibility: DEFAULT_SENSOR_VISIBILITY,
+      geoFilter: null,
+    });
+    expect(new URL(url).searchParams.get("r")).toBe("none");
+    const parsed = parseViewLinkParams(new URL(url).search);
+    expect(parsed.geoFilter).toBeNull();
+
+    // Old links without `r` keep their historical meaning: leave the stored
+    // filter untouched (undefined, not null).
+    expect(parseViewLinkParams("?lat=1.35&lng=103.82&z=11").geoFilter).toBeUndefined();
+  });
+
   it("ignores malformed or out-of-range parameters safely", () => {
     const parsed = parseViewLinkParams(
       "?lat=999&lng=103.8&z=11&layers=unknown1,unknown2&r=1.3,notanumber,1000&focus=0",

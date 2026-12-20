@@ -1,4 +1,3 @@
-import healthcareData from "@/public/healthcare.json";
 import { isAddressedPlace, isNullableString, isOneOf, isPhotoList } from "@/lib/bundle-validation";
 import { HEALTHCARE_KINDS, type HealthcareSite } from "@/types";
 
@@ -20,6 +19,3 @@ export function validateHealthcareBundle(value: unknown): value is HealthcareSit
 }
 
 // Built by scripts/fetch-healthcare.mjs; see that script for sources/licences.
-if (!validateHealthcareBundle(healthcareData))
-  throw new Error("Invalid healthcare bundle");
-export const HEALTHCARE_SITES = healthcareData as HealthcareSite[];

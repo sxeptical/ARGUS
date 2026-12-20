@@ -13,7 +13,12 @@ import {
   type SignalsLoaded,
 } from "@/lib/notifications";
 import type { SignalRow } from "@/lib/signals";
-import { parseSeenSignals, SEEN_SIGNALS_KEY } from "@/lib/ui-preferences";
+import {
+  LEGACY_SEEN_SIGNALS_KEY,
+  parseSeenSignals,
+  SEEN_SIGNALS_KEY,
+  SEEN_SIGNALS_VERSION,
+} from "@/lib/ui-preferences";
 
 /**
  * Turns polled signals into toasts, the bell's alert list and, while the tab is
@@ -46,7 +51,12 @@ export function useNotifications({
     if (!rail && !road && !weather && !storm) return;
     const timer = window.setTimeout(() => {
       const previous =
-        seenRef.current ?? parseSeenSignals(readStoredJson(SEEN_SIGNALS_KEY)) ?? {};
+        seenRef.current ??
+        parseSeenSignals(readStoredJson(SEEN_SIGNALS_KEY)) ??
+        // Old tabs keep writing the v1 key; read it only for migration. Its
+        // road ids are dropped, so the first road poll is a silent baseline.
+        parseSeenSignals(readStoredJson(LEGACY_SEEN_SIGNALS_KEY)) ??
+        {};
       const { fresh, seen } = diffSignals(
         previous,
         signals,
@@ -55,7 +65,10 @@ export function useNotifications({
       );
       seenRef.current = seen;
       if (JSON.stringify(seen) !== JSON.stringify(previous)) {
-        writeStoredJson(SEEN_SIGNALS_KEY, seen);
+        writeStoredJson(SEEN_SIGNALS_KEY, {
+          version: SEEN_SIGNALS_VERSION,
+          ...seen,
+        });
       }
 
       const notifiable = selectNotifiable(

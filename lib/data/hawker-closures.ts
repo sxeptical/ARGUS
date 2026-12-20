@@ -1,4 +1,3 @@
-import hawkerClosuresData from "@/public/hawker-closures.json";
 import type { HawkerClosure } from "@/types";
 
 const CLOSURE_KINDS: ReadonlySet<string> = new Set(["cleaning", "other-works"]);
@@ -28,9 +27,8 @@ export function validateHawkerClosuresBundle(value: unknown): boolean {
 
 // Built by scripts/fetch-hawker-closures.mjs; see that script for the join
 // and licence (NEA via data.gov.sg, Singapore Open Data Licence).
-if (!validateHawkerClosuresBundle(hawkerClosuresData))
-  throw new Error("Invalid hawker closures bundle");
-const HAWKER_CLOSURES = new Map<string, HawkerClosure[]>(
-  Object.entries(hawkerClosuresData as Record<string, HawkerClosure[]>),
-);
-export { HAWKER_CLOSURES };
+// Fetched on demand alongside the hawker rows by lib/amenity-data.ts.
+export function parseHawkerClosures(value: unknown): ReadonlyMap<string, HawkerClosure[]> {
+  if (!validateHawkerClosuresBundle(value)) throw new Error("Invalid hawker closures bundle");
+  return new Map(Object.entries(value as Record<string, HawkerClosure[]>));
+}

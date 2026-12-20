@@ -1,4 +1,3 @@
-import gymsData from "@/public/gyms.json";
 import {
   isAddressedPlace,
   isNullableHttpUrl,
@@ -31,6 +30,3 @@ export function validateGymsBundle(value: unknown): value is Gym[] {
 }
 
 // Built by scripts/fetch-gyms.mjs; see that script for sources/licences.
-if (!validateGymsBundle(gymsData))
-  throw new Error("Invalid gyms bundle");
-export const GYMS = gymsData as Gym[];

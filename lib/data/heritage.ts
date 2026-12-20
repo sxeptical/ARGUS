@@ -1,4 +1,3 @@
-import heritageData from "@/public/heritage.json";
 import {
   isAddressedPlace,
   isNullableHttpUrl,
@@ -25,6 +24,3 @@ export function validateHeritageBundle(value: unknown): value is HeritageSite[] 
 }
 
 // Built by scripts/fetch-heritage.mjs; see that script for sources/licences.
-if (!validateHeritageBundle(heritageData))
-  throw new Error("Invalid heritage bundle");
-export const HERITAGE_SITES = heritageData as HeritageSite[];

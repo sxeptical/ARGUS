@@ -31,6 +31,9 @@ const state = gen.record({
       radiusM: gen.oneOf(gen.int({ min: 0, max: 6000 }), gen.constantFrom(249.5, 250, 4999.5, 5000)),
     }),
   ),
+  // No filter can be stated (`null`, encoded as r=none since upstream 9385d0a)
+  // or left out (`undefined`, an old-style link that keeps the saved filter).
+  filterOmitted: gen.bool(),
   mapFocus: gen.bool(),
 });
 
@@ -38,6 +41,7 @@ type Drawn = {
   camera: { lat: number; lng: number; zoom: number } | null;
   layers: boolean[] | null;
   geoFilter: { lng: number; lat: number; radiusM: number } | null;
+  filterOmitted: boolean;
   mapFocus: boolean;
 };
 
@@ -50,7 +54,9 @@ function toShared(s: Drawn): SharedViewState {
       : undefined,
     geoFilter: s.geoFilter
       ? { center: [s.geoFilter.lng, s.geoFilter.lat] as const, radiusM: s.geoFilter.radiusM }
-      : null,
+      : s.filterOmitted
+        ? undefined
+        : null,
     mapFocus: s.mapFocus,
   };
 }
@@ -93,7 +99,10 @@ propTest(
       const clamped = Math.min(GEO_FILTER_MAX_RADIUS_M, Math.max(GEO_FILTER_MIN_RADIUS_M, shared.geoFilter.radiusM));
       expect(Math.abs(g!.radiusM - clamped), "radius-close").toBeLessThanOrEqual(0.5);
     } else {
-      expect(parsed.geoFilter, "no-filter").toBeUndefined();
+      // 9385d0a: an explicit null clears the recipient's saved filter; an
+      // omitted filter keeps the historical meaning (leave it untouched).
+      if (shared.geoFilter === null) expect(parsed.geoFilter, "explicit-no-filter").toBeNull();
+      else expect(parsed.geoFilter, "no-filter").toBeUndefined();
     }
 
     expect(parsed.mapFocus === true, "focus-kept").toBe(shared.mapFocus === true);

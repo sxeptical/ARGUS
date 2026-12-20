@@ -50,6 +50,7 @@ export function IntelPanel({
 const SOURCE_HEALTH = {
   ok: { value: 100, tone: "bg-success", text: "Online" },
   loading: { value: 50, tone: "bg-warning", text: "Connecting" },
+  partial: { value: 75, tone: "bg-warning", text: "Partial" },
   stale: { value: 50, tone: "bg-warning", text: "Stale" },
   error: { value: 0, tone: "bg-danger", text: "Offline" },
 } as const;

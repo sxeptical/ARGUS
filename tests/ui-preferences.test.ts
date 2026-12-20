@@ -11,7 +11,10 @@ import {
   parseMrtRouteMode,
   parseMrtStation,
   parseNotificationPrefs,
+  LEGACY_SEEN_SIGNALS_KEY,
   parseSeenSignals,
+  SEEN_SIGNALS_KEY,
+  SEEN_SIGNALS_VERSION,
   parseSensorVisibility,
   parseStoredBoolean,
   prefKey,
@@ -116,5 +119,33 @@ describe("ui preference parsing", () => {
     expect(prefKey("panel-expanded", "Radius Filter")).toBe(
       prefKey("panel-expanded", " radius  filter "),
     );
+  });
+});
+
+describe("seen signals migration", () => {
+  test("uses a separate v2 key so an old tab cannot overwrite migrated state", () => {
+    expect(SEEN_SIGNALS_KEY).toBe("argus.prefs.notifications.seen.v2");
+    expect(LEGACY_SEEN_SIGNALS_KEY).toBe("argus.prefs.notifications.seen.v1");
+  });
+
+  test("drops legacy road ids once while preserving other categories", () => {
+    expect(
+      parseSeenSignals({
+        rail: ["r"],
+        road: ["0123456789abcdef"],
+        weather: ["w"],
+        storm: ["s"],
+      }),
+    ).toEqual({ rail: ["r"], weather: ["w"], storm: ["s"] });
+  });
+
+  test("keeps road ids from the current format", () => {
+    expect(
+      parseSeenSignals({
+        version: SEEN_SIGNALS_VERSION,
+        rail: ["r"],
+        road: ["incident-a"],
+      }),
+    ).toEqual({ rail: ["r"], road: ["incident-a"] });
   });
 });

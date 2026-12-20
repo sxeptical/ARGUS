@@ -7,6 +7,8 @@ import {
   normalizeTaxiAvailability,
   normalizeWindStations,
 } from "@/lib/environment";
+import { getHeatStress } from "@/lib/api-clients/environment";
+import { withFetch } from "./helpers/upstream";
 import {
   DataGovTaxiAvailabilityResponseSchema,
   DataGovWbgtResponseSchema,
@@ -172,5 +174,65 @@ describe("taxi availability", () => {
         [103.91, 1.33],
       ],
     });
+  });
+});
+
+describe("shared cache producer isolation", () => {
+  test("one caller aborting does not poison the shared heat stress cache", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let markStarted: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+
+    await withFetch(
+      async (_input, init) => {
+        markStarted();
+        return new Promise<Response>((resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(new DOMException("aborted", "AbortError")),
+            { once: true },
+          );
+          void gate.then(() =>
+            resolve(
+              Response.json({
+                data: {
+                  records: [
+                    {
+                      datetime: "2026-12-01T12:00:00+08:00",
+                      item: {
+                        readings: [
+                          {
+                            station: { id: "S1", name: "Woodlands" },
+                            location: { latitude: 1.43, longitude: 103.78 },
+                            wbgt: 33.4,
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              }),
+            ),
+          );
+        });
+      },
+      async () => {
+        const controller = new AbortController();
+        const aborted = getHeatStress(controller.signal);
+        await started;
+        controller.abort();
+        await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
+
+        release();
+        const stations = await getHeatStress();
+        expect(stations).toHaveLength(1);
+        expect(stations[0].id).toBe("S1");
+      },
+    );
   });
 });

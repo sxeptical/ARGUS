@@ -81,7 +81,7 @@ for (const [mallId, stores] of files) {
   bytes += Buffer.byteLength(serialized);
   await writeFile(`${OUT_DIR}/${mallId}.json`, serialized);
 }
-await writeFile(`${OUT_DIR}/index.json`, `${JSON.stringify(index, null, 2)}\n`);
+await writeFile(`${OUT_DIR}/index.json`, JSON.stringify(index));
 
 const total = [...files.values()].reduce((sum, stores) => sum + stores.length, 0);
 const levelled = [...files.values()].flat().filter((store) => store.level !== null).length;

@@ -15,7 +15,7 @@ const distDir = path.join(
 const destDir = path.join(process.cwd(), "public", "maplibre");
 
 mkdirSync(destDir, { recursive: true });
-for (const file of ["maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs"]) {
+for (const file of ["maplibre-gl-worker.mjs"]) {
   copyFileSync(path.join(distDir, file), path.join(destDir, file));
 }
 console.log(`Copied maplibre-gl worker files to ${destDir}`);

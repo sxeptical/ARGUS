@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useFocusTrap } from "@/app/hooks/use-focus-trap";
+import { isTypingTarget } from "@/lib/keyboard";
 import {
   browseSearchResults,
   countSearchTypes,
@@ -12,16 +13,6 @@ import {
 } from "@/lib/map-search";
 import type { MapSearchResult, SearchResultType } from "@/types";
 
-export function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null;
-  return (
-    element?.tagName === "INPUT" ||
-    element?.tagName === "TEXTAREA" ||
-    element?.tagName === "SELECT" ||
-    element?.isContentEditable === true
-  );
-}
-
 const PAGE_SIZE = 40;
 const optionId = (index: number) => `map-search-option-${index}`;
 
@@ -30,6 +21,8 @@ type MapSearchProps = {
   onSelect: (result: MapSearchResult) => void;
   /** Set while a radius filter limits `results`, e.g. "2.5 km radius". */
   scope?: string;
+  /** A visible layer is still loading, or one failed to load. */
+  dataStatus?: "loading" | "error" | null;
 };
 
 function TypeIcon({ type }: { type: SearchResultType }) {
@@ -81,7 +74,7 @@ function HighlightedName({ name, match }: { name: string; match: SearchMatch["na
   );
 }
 
-export default function MapSearch({ results, onSelect, scope }: MapSearchProps) {
+export default function MapSearch({ results, onSelect, scope, dataStatus = null }: MapSearchProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<SearchResultType | null>(null);
@@ -140,7 +133,10 @@ export default function MapSearch({ results, onSelect, scope }: MapSearchProps) 
     const handleKeyDown = (event: KeyboardEvent) => {
       // Another dialog (e.g. a mall's store directory) owns the keyboard while open.
       const otherDialogOpen = !isOpen && document.querySelector('[aria-modal="true"]') !== null;
-      if (!isOpen && event.key.toLowerCase() === "s" && !isTypingTarget(event.target) && !otherDialogOpen &&
+      const notificationOpen =
+        !isOpen &&
+        document.querySelector('[data-notification-open="true"]') !== null;
+      if (!isOpen && event.key.toLowerCase() === "s" && !isTypingTarget(event.target) && !otherDialogOpen && !notificationOpen &&
         !event.altKey && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
         setIsOpen(true);
@@ -228,9 +224,13 @@ export default function MapSearch({ results, onSelect, scope }: MapSearchProps) 
     `shrink-0 rounded-full border px-3 py-1 text-xs transition-colors duration-150 ${selected
       ? "border-line-strong bg-surface-hover text-ink"
       : "border-transparent bg-surface-raised text-muted hover:text-ink"}`;
-  const emptyText = results.length === 0 && !scope
-    ? "Turn on a map layer to search its places"
-    : scope ? `No locations found within ${scope}` : "No locations found";
+  const emptyText = dataStatus === "loading"
+    ? "Loading map places…"
+    : dataStatus === "error"
+      ? "Some map places could not load. Use Retry above."
+      : results.length === 0 && !scope
+        ? "Turn on a map layer to search its places"
+        : scope ? `No locations found within ${scope}` : "No locations found";
 
   return (
     <div>
@@ -333,6 +333,13 @@ export default function MapSearch({ results, onSelect, scope }: MapSearchProps) 
               <p role="status" className="sr-only">
                 {matches.length} {matches.length === 1 ? "match" : "matches"}
               </p>
+              {dataStatus ? (
+                <div role="status" className="px-2.5 pb-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+                  {dataStatus === "loading"
+                    ? "Loading more map places…"
+                    : "Some map places could not load."}
+                </div>
+              ) : null}
               {visible.length > 0 ? (
                 <ul id="map-search-results" role="listbox" aria-label="Search results">
                   {visible.map(({ result, nameMatch }, index) => (

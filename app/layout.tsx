@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { headers } from "next/headers";
 import { Geist, JetBrains_Mono } from "next/font/google";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { MAP_STYLE_PRELOAD_SCRIPT, MAP_TILEJSON_URL } from "@/lib/map-style";
 import "./globals.css";
 
 const jetBrainsMono = JetBrains_Mono({
@@ -51,6 +52,15 @@ export default async function RootLayout({
       className={`${geist.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-paper text-ink">
+        <link rel="preconnect" href="https://tiles.openfreemap.org" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
+        <link
+          rel="preload"
+          href={MAP_TILEJSON_URL}
+          as="fetch"
+          crossOrigin="anonymous"
+          fetchPriority="high"
+        />
         {/*
          * Applies the stored theme before first paint so a returning light
          * user never sees a dark flash. Inline and parser-blocking: it runs
@@ -61,6 +71,11 @@ export default async function RootLayout({
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
+        {/* The style URL is theme-dependent; the script above has just set it. */}
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: MAP_STYLE_PRELOAD_SCRIPT }}
         />
         {children}
       </body>

@@ -1,4 +1,3 @@
-import librariesData from "@/public/libraries.json";
 import { isAddressedPlace, isNullableString, isOneOf, isPhotoList } from "@/lib/bundle-validation";
 import type { PublicLibrary } from "@/types";
 
@@ -17,6 +16,3 @@ export function validateLibrariesBundle(value: unknown): value is PublicLibrary[
 }
 
 // Built by scripts/fetch-libraries.mjs; see that script for sources/licences.
-if (!validateLibrariesBundle(librariesData))
-  throw new Error("Invalid libraries bundle");
-export const LIBRARIES = librariesData as PublicLibrary[];

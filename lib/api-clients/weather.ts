@@ -18,7 +18,7 @@ import {
   DataGovTwentyFourHourResponseSchema,
   DataGovUvResponseSchema,
 } from "@/types/schemas";
-import type { AirRegionKey, RegionalAirReadings, WeatherAlerts, WeatherData } from "@/types";
+import type { AirRegionKey, RegionalAirReadings, WeatherAlerts, WeatherData, WeatherFeed } from "@/types";
 import { getPm25Band, getPsiStatus } from "@/lib/air-quality";
 import { buildNextTwoHours, buildRainPeriods } from "@/lib/rain-outlook";
 import { FALLBACK_FORECAST_AREAS } from "@/lib/data/forecast-areas";
@@ -182,17 +182,17 @@ export const getWeather = (signal?: AbortSignal): Promise<WeatherData> =>
           ),
         ]);
 
-        const feeds = [
-          forecast,
-          psi,
-          temperature,
-          humidity,
-          uvResponse,
-          pm25Response,
-          fourDayResponse,
-          twentyFourHourResponse,
+        const feeds: Array<{ name: WeatherFeed; value: unknown }> = [
+          { name: "forecast", value: forecast },
+          { name: "psi", value: psi },
+          { name: "temperature", value: temperature },
+          { name: "humidity", value: humidity },
+          { name: "uv", value: uvResponse },
+          { name: "pm25", value: pm25Response },
+          { name: "fourDay", value: fourDayResponse },
+          { name: "twentyFourHour", value: twentyFourHourResponse },
         ];
-        if (feeds.every((feed) => feed === null)) {
+        if (feeds.every((feed) => feed.value === null)) {
           throw new ExternalApiError({
             service: "data.gov.sg",
             status: 502,
@@ -202,7 +202,13 @@ export const getWeather = (signal?: AbortSignal): Promise<WeatherData> =>
 
         // Any missing feed makes this a partial snapshot: cache it briefly so
         // the next request retries the gap instead of waiting five minutes.
-        const partial = feeds.some((feed) => feed === null);
+        // Naming the gaps also lets clients render them as unavailable rather
+        // than as complete zeros/nulls.
+        const missingFeeds = feeds
+          .filter((feed) => feed.value === null)
+          .map((feed) => feed.name)
+          .sort();
+        const partial = missingFeeds.length > 0;
 
         // The forecast has no national field, so use the most common area value.
         const forecasts = forecast?.items?.[0]?.forecasts ?? [];
@@ -292,12 +298,14 @@ export const getWeather = (signal?: AbortSignal): Promise<WeatherData> =>
             pm25Response?.data.items[0]?.timestamp,
             fourDayResponse?.data.records[0]?.timestamp,
           ]),
+          ...(missingFeeds.length > 0 ? { missingFeeds } : {}),
         } satisfies WeatherData;
 
         return { data, partial };
       },
       {
         signal,
+        staleWhileRevalidateMs: 15_000,
         ttlForValue: (snapshot) =>
           snapshot.partial ? WEATHER_PARTIAL_TTL_MS : WEATHER_CACHE_TTL_MS,
       },
@@ -324,7 +332,7 @@ const getForecastAreas = (): Promise<ReadonlyArray<ForecastArea>> =>
         lat: area.label_location.latitude,
         lng: area.label_location.longitude,
       }));
-    })
+    }, { staleWhileRevalidateMs: 60_000 })
     .then((areas) => (areas.length > 0 ? areas : FALLBACK_FORECAST_AREAS))
     .catch(() => FALLBACK_FORECAST_AREAS);
 
@@ -414,5 +422,5 @@ export const getWeatherAlerts = (signal?: AbortSignal): Promise<WeatherAlerts> =
         : null;
       return { lightning, rain };
     },
-    { signal },
+    { signal, staleWhileRevalidateMs: 15_000 },
   );
