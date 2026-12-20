@@ -68,3 +68,6 @@ search-results.json
 # photo research scratch (subagent batches; reviewed picks go to scripts/data/photo-picks.json)
 /.photo-research/
 
+
+# tear property/model test failure database
+.tear-failures/

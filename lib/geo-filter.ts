@@ -421,6 +421,6 @@ export function buildGeoFilterMaskGeoJson(
 
 export function formatRadius(radiusM: number): string {
   return radiusM >= 1_000
-    ? `${(radiusM / 1_000).toFixed(radiusM % 1_000 === 0 ? 0 : 2).replace(/0$/, "")} km`
+    ? `${radiusM % 1_000 === 0 ? radiusM / 1_000 : (radiusM / 1_000).toFixed(2).replace(/\.?0+$/, "")} km`
     : `${radiusM} m`;
 }

@@ -47,7 +47,7 @@ export function createRateLimiter() {
 
       evictOldestIfNeeded(key);
       const entry = windows.get(key);
-      if (!entry || now - entry.windowStart > windowMs) {
+      if (!entry || now - entry.windowStart >= windowMs) {
         windows.set(key, { count: 1, windowStart: now });
         return { allowed: true, remaining: maxRequests - 1, resetMs: windowMs };
       }
