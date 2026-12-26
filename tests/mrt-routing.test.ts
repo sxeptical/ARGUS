@@ -15,6 +15,12 @@ describe("isRouteableMrtStation", () => {
     expect(isRouteableMrtStation("Prince Edward Road")).toBe(true);
   });
 
+  test("returns true for the TEL Stage 5 and DTL3e stations", () => {
+    expect(isRouteableMrtStation("Bedok South")).toBe(true);
+    expect(isRouteableMrtStation("Xilin")).toBe(true);
+    expect(isRouteableMrtStation("Sungei Bedok")).toBe(true);
+  });
+
   test("returns false for non-existent stations", () => {
     expect(isRouteableMrtStation("Nonexistent Station")).toBe(false);
     expect(isRouteableMrtStation("")).toBe(false);
@@ -54,6 +60,31 @@ describe("planMrtRoute", () => {
   test("rides through Hume between Hillview and Beauty World", () => {
     expect(planMrtRoute("Hillview", "Beauty World")?.stations).toEqual(["Hillview", "Hume", "Beauty World"]);
     expect(planMrtRoute("Bugis", "Paya Lebar")).toMatchObject({ start: "Bugis", end: "Paya Lebar", transfers: 0 });
+  });
+});
+
+describe("TEL Stage 5 and DTL3e routing", () => {
+  test("rides the TEL extension through Bedok South to Sungei Bedok", () => {
+    const plan = planMrtRoute("Bayshore", "Sungei Bedok");
+    expect(plan?.stations).toEqual(["Bayshore", "Bedok South", "Sungei Bedok"]);
+    expect(plan?.segments.map((s) => s.line)).toEqual(["Thomson-East Coast Line"]);
+    expect(plan?.transfers).toBe(0);
+  });
+
+  test("rides the DTL extension through Xilin to Sungei Bedok", () => {
+    const plan = planMrtRoute("Expo", "Sungei Bedok");
+    expect(plan?.stations).toEqual(["Expo", "Xilin", "Sungei Bedok"]);
+    expect(plan?.segments.map((s) => s.line)).toEqual(["Downtown Line"]);
+  });
+
+  test("transfers between TEL and DTL at Sungei Bedok", () => {
+    const plan = planMrtRoute("Bedok South", "Expo");
+    expect(plan).not.toBeNull();
+    expect(plan?.segments.map((s) => s.line)).toEqual([
+      "Thomson-East Coast Line",
+      "Downtown Line",
+    ]);
+    expect(plan?.transfers).toBe(1);
   });
 });
 

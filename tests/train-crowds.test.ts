@@ -14,6 +14,10 @@ describe("stationNameForCode", () => {
     expect(stationNameForCode("ns1")).toBe("Jurong East");
     expect(stationNameForCode("CG0")).toBe("Tanah Merah");
     expect(stationNameForCode("TE22")).toBe("Gardens by the Bay");
+    expect(stationNameForCode("TE30")).toBe("Bedok South");
+    expect(stationNameForCode("TE31")).toBe("Sungei Bedok");
+    expect(stationNameForCode("DT36")).toBe("Xilin");
+    expect(stationNameForCode("DT37")).toBe("Sungei Bedok");
     expect(stationNameForCode("BP13")).toBe("Senja");
     expect(stationNameForCode("STC")).toBe("Sengkang");
     expect(stationNameForCode("PW7")).toBe("Soo Teck");
