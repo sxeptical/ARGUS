@@ -205,8 +205,9 @@ export const MRT_OPERATIONAL_LINE_STATIONS: Record<string, string[]> = {
     "Tampines East",
     "Upper Changi",
     "Expo",
+    "Xilin",
+    "Sungei Bedok",
   ],
-  // TEL Stage 5 (Bedok South, Sungei Bedok) opens 26 Dec 2026, not operational yet.
   "Thomson-East Coast Line": [
     "Woodlands North",
     "Woodlands",
@@ -235,6 +236,8 @@ export const MRT_OPERATIONAL_LINE_STATIONS: Record<string, string[]> = {
     "Marine Terrace",
     "Siglap",
     "Bayshore",
+    "Bedok South",
+    "Sungei Bedok",
   ],
   // LRT. Loops start and end at their MRT interchange, which appears at both
   // ends so the closing hop (e.g. Ranggung → Sengkang) is an edge like any
@@ -245,19 +248,6 @@ export const MRT_OPERATIONAL_LINE_STATIONS: Record<string, string[]> = {
 
 /** Future / non-routeable extensions shown on the map only. */
 const MRT_FUTURE_LINE_STATIONS: Record<string, string[]> = {
-  // TEL Stage 5 extension — opens 26 Dec 2026, NOT yet operational.
-  "Thomson-East Coast Line Extension": [
-    "Bayshore",
-    "Bedok South",
-    "Sungei Bedok",
-  ],
-  // DTL3e — opens 26 Dec 2026, NOT yet operational. Sungei Bedok is the
-  // TEL interchange.
-  "Downtown Line Extension": [
-    "Expo",
-    "Xilin",
-    "Sungei Bedok",
-  ],
   "Jurong Region Line": [
     "Choa Chu Kang",
     "Choa Chu Kang West",
